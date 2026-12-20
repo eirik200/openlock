@@ -6,33 +6,56 @@ The engine was recovered from the 0.1.0 release binary (MIT, see `LICENSE`) by d
 
 ## Layout
 
-- `OpenLock.csproj`: .NET 10, `net10.0`, Photino.NET for the window. A publish drops native `.pdb` files (libSkiaSharp.pdb alone is 89 MB).
+- `OpenLock.csproj`: .NET 10, `net10.0`, Photino.NET for the window, ValveResourceFormat (VRF) + ValvePak 7 + ValveKeyValue for game files, TinyBCSharp for BC texture blocks. A publish drops native `.pdb` files (libSkiaSharp.pdb alone is 89 MB).
 - `src/`
-  - `Program.cs`: entry point. `--selftest [gameDir] [--net]` runs the self-test in the console instead of opening the window.
-  - `AppWindow.cs`: the Photino window. Serves `ui/` from embedded resources at `app://localhost/` and answers the UI's messages. WebView2 on Windows, WebKitGTK 4.1 on Linux.
+  - `Program.cs`: entry point. `--selftest [gameDir] [--net]` runs the self-test in the console instead of opening the window. Dev flags: `--dump-fixture <file>` writes the real catalog and sound list (for `tools/preview/fixture.json`); `--export-previews <dir> [gameDir]` exports Abrams, Haze and Forge plus `heroes.json` into `<dir>/previews/` (for `tools/preview`).
+  - `AppWindow.cs`: the Photino window. Serves `ui/` from embedded resources at `app://localhost/` and answers the UI's messages. `Serve` also maps `previews/...` to files in the cache dir (see Previews). WebView2 on Windows, WebKitGTK 4.1 on Linux.
   - `Game.cs`: finds Deadlock (Steam's registry key on Windows; `~/.local/share/Steam`, `~/.steam/*`, Flatpak and Snap paths elsewhere; then `libraryfolders.vdf`), reads the build id from `appmanifest_1422450.acf`, patches `gameinfo.gi`.
   - `Installer.cs`: plan / apply / remove all / undo. State, history and cache live in the data dir.
   - `Mods.cs`: the mod catalog (13 mods) and how each one is built.
-  - `Formats.cs`: Source 2 file surgery: solid-color BC7/BC3 textures, Panorama stylesheet `@define` edits, PCM16 sound swaps, resource block rebuilding.
+  - `Formats.cs`: Source 2 file surgery: solid-color BC7/BC3 textures, Panorama stylesheet `@define` edits, PCM16 sound swaps, material parameter edits (`SetMaterialParams`), resource block rebuilding.
+  - `Recolor.cs`: the detail-keeping hero texture recolor (see below).
+  - `Previews.cs`: hero list and glTF export for the 3D preview (see below).
   - `Synth.cs`: the 13 synthesized sounds (pure math, no third-party audio).
   - `SelfTest.cs`: builds every generated mod from the real game files and runs the installer against a scratch copy of the game folder.
   - `BuildContext.cs`, and the small records `ModDef`, `Option`, `Choice`, `Wanted`, `Installed`, `State`, `PlanStep`.
-- `ui/`: `index.html`, `app.css`, `app.js` (plain JS, no build step), embedded into the assembly.
+- `ui/`: `index.html`, `app.css`, `app.js` (plain JS, no build step), `preview3d.js`, `vendor/three.js`. All embedded into the assembly.
+  - `vendor/three.js` is three.js r187 plus GLTFLoader and SkeletonUtils, bundled by `tools/build-three.mjs` with esbuild into one classic script, global `OL3D`. Rebuild with `cd tools && npm install && node build-three.mjs`; don't edit it by hand.
+- `assets/`: app icon files (`icon.svg`, `icon.ico`, PNGs 16 to 512). `docs/`: `logo.svg`, `logo-dark.svg`, `social-preview.png`. The social preview is uploaded by hand in the GitHub repo settings; changing the file here doesn't update it.
 - `tests/`: `ui-test.js` + `run-ui-test.sh`, a click-through of the real window against a scratch game folder.
-- `tools/preview/`: runs the UI in a normal browser with a fake host (`mock-host.js`, `fixture.json` = the real catalog) and screenshots every state (`shoot.mjs`). `npm install` in `tools/` once.
+- `tools/preview/`: runs the UI in a normal browser with a fake host (`mock-host.js`, `fixture.json` = the real catalog) and screenshots every state (`shoot.mjs`). `npm install` in `tools/` once. `serve.mjs` serves `/previews/...` and `/__preview/models.json` from `tools/preview/cache/` (gitignored, made by `--export-previews`); `mock-host.js` answers `heroes` and `heroModel` from it. Without that cache the hero card shows a "couldn't load" note instead of a model.
 - `.github/workflows/build.yml`: builds win-x64 and linux-x64 single-file apps on every push and PR; a `v*` tag publishes a release with `OpenLock.exe` and `OpenLock-linux-x64.tar.gz`.
 - `OpenLock-0.1.0.zip`: the original release, kept as reference, not in git. `.design/` is local design scratch, not in git.
 
 ## How it works
 
-- **UI bridge.** JS sends `JSON.stringify({id, cmd, ...})` with `window.external.sendMessage`; C# replies `{id, ok, result}` or `{id, ok:false, error}`, and pushes `{event:"progress", text}` while working (`window.external.receiveMessage`). Strings only. Commands: `init`, `status`, `pickGame`, `plan`, `apply`, `removeAll`, `undo`, `openAddons`, `openUrl` (https only). One change runs at a time.
+- **UI bridge.** JS sends `JSON.stringify({id, cmd, ...})` with `window.external.sendMessage`; C# replies `{id, ok, result}` or `{id, ok:false, error}`, and pushes `{event:"progress", text}` while working (`window.external.receiveMessage`). Strings only. Commands: `init`, `status`, `pickGame`, `plan`, `apply`, `removeAll`, `undo`, `openAddons`, `heroes`, `heroModel`, `openUrl` (https only). One change runs at a time.
 - **Mod sources.** `generated`: built on Apply from the user's own `game/citadel/pak01_dir.vpk` (hero color, soul orbs, health bars, 6 sound mods), so nothing from Valve ships with the app. `gamebanana`: downloaded from the author's GameBanana page (API v11), cached as `cache/gb_<fileId>.zip`; the zip must hold exactly one `.vpk`.
 - **Install slots.** Each mod becomes `pak50_dir.vpk`…`pak99_dir.vpk` in `game/citadel/addons`. Lower numbers win in Deadlock, so other managers' mods keep priority. A slot is never taken if a foreign file sits there.
 - **Ownership.** `state.json` stores each written file's SHA-256 and a key `buildId|modId|options`. OpenLock only changes or deletes files whose hash still matches. A build id change marks generated mods "outdated".
 - **gameinfo.gi.** Adds `Game citadel/addons` before `Game citadel` (plus `Mod`/`Write` lines if missing), saves `gameinfo.gi.openlock-backup`. Steam resets the file on game updates; the next Apply re-patches.
 - **Undo.** Every Apply / Remove all snapshots the current OpenLock files + state into `history/<timestamp>/`; the last 12 are kept.
-- **Data dir.** `%LOCALAPPDATA%\OpenLock` on Windows, `~/.local/share/OpenLock` on Linux, or `$OPENLOCK_DATA` if set: `settings.json`, `gamedir.txt`, `state.json`, `history/`, `cache/`, `WebView2/`.
+- **Data dir.** `%LOCALAPPDATA%\OpenLock` on Windows, `~/.local/share/OpenLock` on Linux, or `$OPENLOCK_DATA` if set: `settings.json`, `gamedir.txt`, `state.json`, `history/`, `cache/` (mod downloads and `cache/previews/`), `WebView2/`.
 - **Env switches.** `OPENLOCK_DEVTOOLS=1` turns on dev tools and Photino logging. `OPENLOCK_UITEST=<file>` injects that script into the page and lets it close the app with `call('testDone', {failures, log})`; used by the UI test only.
+
+### Hero color mod (`hero_color`)
+
+- Options: `color`, `look` (`detail` default | `flat`), `glow` (`off` | `soft` | `strong`; default soft).
+- Targets come from `Mods.HeroColorTargets`: every `g_tColor` texture of a `models/heroes*` material, minus textures any see-through material (hair, glass) also uses, and the materials that use the kept textures. The preview's tinted-material list uses the same function, so the card and the mod agree.
+- `flat`: every target texture becomes one solid BC7 color. `detail`: each texture goes through `Recolor.Texture`; any it returns null for (or that the game doesn't ship) get the solid texture. Detail reads the pak under a lock and recolors in parallel (`Parallel.For`); pak reads happen inside the lock, so keep them there. The detail build is big (about 160 MB reported; the self-test prints the real size).
+- `glow`: `GlowScale` 0 / 0.4 (soft) / 0.85 (strong). Above 0, every targeted material gets `F_SELF_ILLUM=1`, `g_flSelfIllumScale1=<scale>`, `g_flSelfIllumAlbedoFactor1=1`, `g_vSelfIllumTint1=(1,1,1,0)` through `Formats.SetMaterialParams`. The page has its own copy of the numbers (`GLOW` in `ui/app.js`); keep both in step.
+- `Recolor.cs`: decodes the first stored size at or under 512 px straight from the file's BC7 blocks with TinyBCSharp. Do not switch this to VRF's `GenerateBitmap`: decoding through VRF in-process was followed by native heap crashes in the later glTF export (2 of 6 runs, 0 of 6 without it). Each pixel becomes the chosen color at its brightness: `Floor` (0.5) for the darkest, the full color at the 95th-percentile brightness (`BrightScale`). Smaller sizes are halved from the recolored image, then everything is encoded as BC7 mode 6 (even alpha) or mode 5. The VTEX header is patched (reflectivity, width, height, mip count) and the BC3 fallback image in the header is recolored too. It returns null (solid color instead) for non-BC7, compressed or unexpected layouts, textures under 8 px, and textures with no stored size at or under 512 px.
+- `Recolor.Floor` must match `FLOOR` in `ui/preview3d.js`, and the brightness formula there must mirror `Recolor.Shade`/`BrightScale`, or the preview stops matching the mod.
+
+### 3D preview (`Previews.cs`, `ui/preview3d.js`)
+
+- Hero list: `scripts/heroes.vdata_c` from the pak (skips disabled, in-development, `gen_man` stand-in models and heroes whose model file is missing), English names from `game/citadel/resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_english.txt`. If that file is missing the name falls back to the internal one (`hero_forge` becomes "Forge"). Cached in memory per game folder + build id.
+- Export: `GltfModelExporter` from VRF with our own `IFileLoader` (`PakLoader`), because VRF's `GameFileLoader` doesn't build against ValvePak 7. It tries idle clips in order (`out_of_combat_stand_idle`, `hideout_stand_idle`, `weapon_stand_idle`, `primary_stand_idle`) and falls back to the bind pose (`Animated=false`). The collision mesh is deleted; textures are shrunk to 512 px.
+- `HeroModel.Tint` maps each tinted material name to its brightness scale (0 = solid color), from `Recolor.BrightScaleOf`.
+- Cache: `<data dir>/cache/previews/<buildId>/<hero>/` with `model.glb`, PNGs and `meta.json`. Folders of other build ids are deleted on export; a hero is re-exported when `meta.json` is unreadable or has no `Tint`.
+- `Gate` (a semaphore) makes `Heroes` and `ExportHero` run one at a time: the exporter must not run twice at once, and two requests for one hero must not race on its folder.
+- `ServedFile` maps `previews/...` to a file under the previews root and returns null for anything that escapes it (the self-test checks this).
+- `preview3d.js` (global `Preview3D`): the hero card shows the real model twice, default and recolored. The recolor is a shader patch (`onBeforeCompile`) that mirrors `Recolor.cs`; glow is emissive from the tinted color; `look: flat` turns the detail off. The soul orb card draws spheres in the game's own default colors (ally `#2DEC9F`, enemy `#FF8433`). Without WebGL the cards keep a plain well and say so. The hero picker is filled by the `heroes` command and remembers the choice in `localStorage` key `openlock.previewHero` (default Abrams, `hero_atlas`).
 
 ## Build and test
 
@@ -42,15 +65,20 @@ bin/Release/net10.0/OpenLock --selftest [gameDir] [--net]
 dotnet publish -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/linux-x64
 tests/run-ui-test.sh <Deadlock folder>
 node tools/preview/shoot.mjs --out shots
+bin/Release/net10.0/OpenLock --export-previews tools/preview/cache [gameDir]
+cd tools && node build-three.mjs
 ```
 
-- The self-test reads the real game files and writes only to a temp folder. `--net` also downloads two small GameBanana mods.
-- `run-ui-test.sh` builds a scratch game folder (archive symlinks, a copied `gameinfo.gi` with mods off, a foreign `pak50`), clicks through apply / undo / remove all in the real window and checks the foreign mod survives. It needs a display. On a KDE Wayland machine without one in reach, run it inside `dbus-run-session -- kwin_wayland --virtual --no-lockscreen --exit-with-session <script>`.
-- `shoot.mjs` scenarios: `fresh`, `installed`, `pending`, `outdated`, `modsoff`, `notfound`, plus `slow` and `fail=1` URL switches. Hooks the tests rely on: `#card-<id> [data-role=switch]`, `[data-role=pick-game]`, `#btnApply`, `#btnUndo`, `#btnRemoveAll`, `#btnAddons`, `dialog#review` (`#reviewOk`, `#reviewCancel`), `dialog#confirm` (`#confirmOk`), `#busy`, `#busyText`, `#toast`.
+- The self-test reads the real game files and writes only to a temp folder. `--net` also downloads two small GameBanana mods. Sections: block helpers, `gameinfo.gi`, every generated mod (including hero glow, which reads the materials back, and the detailed recolor, which decodes the output with TinyBCSharp and checks hue, brightness spread, alpha, the smallest size and the fallback image), preview files (hero list, Abrams export, idle pose, tint list, path escape), then the installer flow.
+- `run-ui-test.sh` builds a scratch game folder (archive symlinks, a symlink to `game/citadel/resource` for the hero names, a copied `gameinfo.gi` with mods off, a foreign `pak50`), waits for the hero preview and checks the picker lists 20+ heroes, then clicks through apply / undo / remove all and checks the foreign mod survives. It needs a display. On a KDE Wayland machine without one in reach, run it inside `dbus-run-session -- kwin_wayland --virtual --no-lockscreen --exit-with-session <script>`.
+- `shoot.mjs` scenarios: `fresh`, `installed`, `pending`, `outdated`, `modsoff`, `notfound`, plus `slow` and `fail=1` URL switches. Hooks the tests rely on: `#card-<id> [data-role=switch]`, `[data-role=pick-game]`, `#btnApply`, `#btnUndo`, `#btnRemoveAll`, `#btnAddons`, `dialog#review` (`#reviewOk`, `#reviewCancel`), `dialog#confirm` (`#confirmOk`), `#busy`, `#busyText`, `#toast`, `#hero-preview` (the picker), `[data-preview=hero_color]` (the 3D well, gets class `loading`).
 - Never point a test at a real `addons` folder or `gameinfo.gi`. Use the self-test's scratch folder or `run-ui-test.sh`.
 
 ## Known gaps
 
+- Not yet verified in the real game: the hero glow (self-illumination on hero materials) and the detailed recolor. The self-test only checks the files; nobody has loaded the mod in Deadlock and looked.
+- Not yet verified: WebView2 on Windows loading `.glb` files over the custom `app://` scheme.
+- First-run setup (finding the game, picking a folder) is being reworked on the `player-setup` branch (separate worktree). The branch also changes the packaging (tar.gz with `install.sh`) and this file.
 - Nullable warnings come from the decompile (lost `?` annotations); harmless, clean up when touching a file.
-- Hardcoded game paths in `Mods.cs` (sound file names, `unit_status_v2.vcss_c`, orb materials) break when Valve renames them; the self-test catches that.
+- Hardcoded game paths in `Mods.cs` and `Previews.cs` (sound file names, `unit_status_v2.vcss_c`, orb materials, `scripts/heroes.vdata_c`, the hero names file, idle clip names, `models/heroes` material paths) break when Valve renames them; the self-test catches that.
 - Neither build is code-signed. Linux needs WebKitGTK 4.1 installed (see README).
