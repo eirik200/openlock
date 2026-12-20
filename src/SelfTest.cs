@@ -42,6 +42,7 @@ internal static class SelfTest
 		Directory.CreateDirectory(scratch);
 		try
 		{
+			failures += GameSelfTest.Run();
 			Blocks();
 			GameInfo(Unpatched(File.ReadAllText(Game.GameInfo(gameDir))));
 			using HttpClient http = new HttpClient();

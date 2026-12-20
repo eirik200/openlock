@@ -3,6 +3,8 @@
 # Usage: tests/run-ui-test.sh <path to Deadlock> [path to built OpenLock.dll]
 # The real game folder is only read: the scratch copy links its archives and copies gameinfo.gi.
 # Needs a display (on a headless machine wrap it in xvfb-run).
+# Also runs two first-run checks: with no Deadlock anywhere (needs bwrap to hide mounted drives; skipped without it),
+# and with Deadlock only reachable through a fake Steam folder and its libraryfolders.vdf, no remembered folder.
 set -eu
 GAME=$1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,4 +26,23 @@ OPENLOCK_DATA="$SCRATCH/data" OPENLOCK_UITEST="$ROOT/tests/ui-test.js" dotnet "$
 
 left=$(ls "$CIT/addons")
 if [ "$left" != "pak50_dir.vpk" ]; then echo "  FAIL addons folder should hold only the foreign mod, has: $left"; status=1; else echo "  ok   addons folder holds only the foreign mod"; fi
+
+# First run, nothing to find: an empty home folder, and the real drives hidden so the mount scan has nothing either.
+mkdir -p "$SCRATCH/home-empty" "$SCRATCH/data-empty"
+if command -v bwrap >/dev/null 2>&1; then
+  hide=""
+  for d in /run/media /media /mnt; do [ -d "$d" ] && hide="$hide --tmpfs $d"; done
+  # shellcheck disable=SC2086
+  env -u XDG_DATA_HOME HOME="$SCRATCH/home-empty" OPENLOCK_DATA="$SCRATCH/data-empty" OPENLOCK_UITEST="$ROOT/tests/ui-test-firstrun.js" \
+    bwrap --dev-bind / / $hide dotnet "$DLL" || status=$?
+else
+  echo "  skip first-run check: bwrap not installed"
+fi
+
+# Startup with no remembered folder: Deadlock sits in a second library that the fake Steam folder's libraryfolders.vdf names.
+LIB="$SCRATCH/library"
+mkdir -p "$LIB/steamapps/common" "$SCRATCH/home/.local/share/Steam/steamapps" "$SCRATCH/data-auto"
+ln -s "$SCRATCH/Deadlock" "$LIB/steamapps/common/Deadlock"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' "$LIB" > "$SCRATCH/home/.local/share/Steam/steamapps/libraryfolders.vdf"
+env -u XDG_DATA_HOME HOME="$SCRATCH/home" OPENLOCK_DATA="$SCRATCH/data-auto" OPENLOCK_UITEST="$ROOT/tests/ui-test-autofind.js" dotnet "$DLL" || status=$?
 exit $status

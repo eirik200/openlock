@@ -510,8 +510,10 @@ function renderGame() {
       el('div', { class: 'alert-copy' },
         iconAlert(),
         el('strong', {}, 'Deadlock not found'),
-        el('span', {}, 'Pick your Deadlock folder (steamapps/common/Deadlock) to enable Apply.')),
-      el('button', { class: 'small signal-btn', 'data-role': 'pick-game', onclick: pickGame }, 'Find Deadlock'));
+        el('span', {}, 'OpenLock looked in your Steam folders and didn\u2019t find the game. Install Deadlock in Steam, or pick its folder yourself. It is usually in ',
+          el('span', { class: 'path' }, status.usual || 'steamapps/common/Deadlock'), '.'),
+        el('span', {}, 'Not sure where? In Steam, right-click Deadlock, choose Manage, then Browse local files.')),
+      el('button', { class: 'small signal-btn', 'data-role': 'pick-game', onclick: findGame }, 'Find Deadlock'));
     return;
   }
 
@@ -965,13 +967,31 @@ async function removeAll() {
   renderCards();
 }
 
+function gameChanged() {
+  config = configFromStatus(config);
+  renderGame();
+  renderCards();
+  loadPreviews();
+}
+
+/** "Change": the folder picker. The app works out the real Deadlock folder from whatever is picked. */
 async function pickGame() {
   try {
     status = await call('pickGame');
-    config = configFromStatus(config);
-    renderGame();
-    renderCards();
-    loadPreviews();
+    gameChanged();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+/** "Find Deadlock": search the Steam folders again, and only ask for a folder if that finds nothing. */
+async function findGame() {
+  try {
+    status = await call('findGame');
+    if (status.found) {
+      toast('Found Deadlock.', 'ok');
+      gameChanged();
+    } else {
+      await pickGame();
+    }
   } catch (e) { toast(e.message, 'error'); }
 }
 

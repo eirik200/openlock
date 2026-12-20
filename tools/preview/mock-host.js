@@ -6,6 +6,8 @@
 //   scenario = fresh | installed | pending | outdated | modsoff | notfound   (default fresh)
 //   slow     = milliseconds each apply step takes (default 350)
 //   fail     = 1 to make Apply fail with an error
+//   wrongfolder = 1 to make the folder picker return a folder that isn't Deadlock
+//   autofind = 1 to make Find Deadlock find the game without opening the picker
 'use strict';
 
 (() => {
@@ -13,6 +15,8 @@
   const scenario = q.get('scenario') || 'fresh';
   const slow = Number(q.get('slow') || 350);
   const fail = q.get('fail') === '1';
+  const wrongFolder = q.get('wrongfolder') === '1'; // the picker returns a folder that isn't Deadlock
+  const autoFind = q.get('autofind') === '1';       // Find Deadlock finds it by itself, no picker
   const GAME_DIR = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock';
 
   let fixture = null;
@@ -65,7 +69,7 @@
   }
 
   function status() {
-    if (!found) return { found: false };
+    if (!found) return { found: false, usual: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock' };
     return {
       found: true,
       gameDir: GAME_DIR,
@@ -144,7 +148,10 @@
           status: status(),
         };
       case 'status': return status();
-      case 'pickGame': found = true; return status();
+      case 'findGame': if (autoFind) found = true; return status();
+      case 'pickGame':
+        if (wrongFolder) throw new Error("That isn't the Deadlock folder. Pick the folder named Deadlock. To find it: in Steam, right-click Deadlock, choose Manage, then Browse local files.");
+        found = true; return status();
       case 'plan': return plan(msg.config);
       case 'apply':
         await apply(msg.config);
