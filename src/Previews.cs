@@ -69,8 +69,10 @@ public static class Previews
 			string model = heroes.FirstOrDefault(h => h.Hero.Id == heroId).Model ?? throw new ArgumentException("Unknown hero: " + heroId);
 			string dir = Path.Combine(BuildDir(gameDir, cacheDir), heroId);
 			string meta = Path.Combine(dir, "meta.json");
+			string glb = Path.Combine(dir, "model.glb");
 			string url = UrlPrefix + Game.BuildId(gameDir) + "/" + heroId + "/model.glb";
-			if (File.Exists(meta))
+			// A cache entry only counts if the model it describes is still there.
+			if (File.Exists(meta) && File.Exists(glb))
 			{
 				try
 				{
@@ -91,7 +93,6 @@ public static class Previews
 			Directory.CreateDirectory(dir);
 			using Package pak = OpenPak(gameDir);
 			PakLoader loader = new PakLoader(pak);
-			string glb = Path.Combine(dir, "model.glb");
 			bool animated = false;
 			foreach (string? clip in IdleClips.Append(null))
 			{
@@ -125,7 +126,10 @@ public static class Previews
 				Shrink(png);
 			}
 			HeroModel result = new HeroModel(url, TintedMaterials(glb, pak, tinted), animated);
-			File.WriteAllText(meta, JsonSerializer.Serialize(result));
+			// Last, and through a temp file: meta.json only exists once the rest of the folder is complete.
+			string metaTmp = meta + ".tmp";
+			File.WriteAllText(metaTmp, JsonSerializer.Serialize(result));
+			File.Move(metaTmp, meta, overwrite: true);
 			return result;
 		}
 		finally
@@ -273,7 +277,14 @@ public static class Previews
 		{
 			foreach (string old in Directory.GetDirectories(root).Where(d => Path.GetFileName(d) != build))
 			{
-				Directory.Delete(old, recursive: true);
+				try
+				{
+					Directory.Delete(old, recursive: true);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					// Something (the web view, a virus scanner) still holds a file in it. Old previews are only clutter: try again next time.
+				}
 			}
 		}
 		string dir = Path.Combine(root, build);
