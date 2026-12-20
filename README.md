@@ -8,7 +8,10 @@
 **OpenLock is a free mod picker for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/). Switch mods on, pick colors and sounds, press Apply.** It works on Windows and Linux (including the Steam Deck in desktop mode).
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="The OpenLock window with the hero, soul orb and health bar color pickers" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+    <img src="docs/screenshot.png" alt="The OpenLock window with the hero, soul orb and health bar color pickers" width="900">
+  </picture>
 </p>
 
 ## Download and run
