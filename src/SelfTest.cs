@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using TinyBCSharp;
+using ValvePak;
+using ValveResourceFormat;
+using ValveResourceFormat.ResourceTypes;
+
+namespace OpenLock;
+
+internal static class SelfTest
+{
+	private static int failures;
+
+	private static void Check(bool ok, string what)
+	{
+		Console.WriteLine("  " + (ok ? "ok  " : "FAIL") + " " + what);
+		if (!ok)
+		{
+			failures++;
+		}
+	}
+
+	public static async Task<int> Run(string[] args)
+	{
+		bool flag = args.Contains("--net");
+		string gameDir = args.FirstOrDefault((string a) => !a.StartsWith("--")) ?? Game.Find();
+		Console.WriteLine();
+		if (gameDir == null || !Game.IsGameDir(gameDir))
+		{
+			Console.WriteLine("Deadlock not found; pass its folder.");
+			return 2;
+		}
+		Console.WriteLine($"Game: {gameDir} (build {Game.BuildId(gameDir)})");
+		string scratch = Path.Combine(Path.GetTempPath(), "openlock-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+		Directory.CreateDirectory(scratch);
+		try
+		{
+			Blocks();
+			GameInfo(Unpatched(File.ReadAllText(Game.GameInfo(gameDir))));
+			using HttpClient http = new HttpClient();
+			http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLock-selftest/0.1");
+			using BuildContext ctx = new BuildContext(gameDir, Path.Combine(scratch, "cache"), http, (string _) =>
+			{
+			});
+			Generated(ctx, scratch);
+			if (flag)
+			{
+				await Downloads(ctx);
+			}
+			await InstallerFlow(gameDir, scratch, http);
+		}
+		catch (Exception value)
+		{
+			Console.WriteLine($"  FAIL crashed: {value}");
+			failures++;
+		}
+		finally
+		{
+			try
+			{
+				Directory.Delete(scratch, recursive: true);
+			}
+			catch
+			{
+			}
+		}
+		Console.WriteLine((failures == 0) ? "ALL PASSED" : $"{failures} FAILED");
+		return (failures != 0) ? 1 : 0;
+	}
+
+	private static string Unpatched(string text)
+	{
+		return Regex.Replace(text, "^[ \\t]*(Game[ \\t]+citadel/addons|Mod[ \\t]+citadel|Write[ \\t]+citadel)[ \\t]*\\r?\\n", "", RegexOptions.Multiline);
+	}
+
+	private static void Blocks()
+	{
+		Console.WriteLine("Blocks");
+		Check(((ReadOnlySpan<byte>)Formats.Bc3Solid(new Formats.Rgba(byte.MaxValue, byte.MaxValue, byte.MaxValue)).AsSpan(8, 2)).SequenceEqual((ReadOnlySpan<byte>)new byte[2] { 255, 255 }), "BC3 white is 0xFFFF");
+		Check(Formats.Bc3Solid(new Formats.Rgba(0, 0, 0, 7))[0] == 7, "BC3 keeps alpha");
+		Check(Formats.Bc7Solid(new Formats.Rgba(0, 0, 0, 0))[0] == 64, "BC7 mode 6 header bits");
+	}
+
+	private static void GameInfo(string original)
+	{
+		Console.WriteLine("gameinfo.gi");
+		string text = Game.EnableAddons(original);
+		string text2 = Game.EnableAddons(text);
+		Check(Game.AddonsEnabled(text), "addons line added");
+		Check(text == text2, "patching twice changes nothing");
+		Match match = Regex.Match(text, "^[ \\t]*Game[ \\t]+citadel[ \\t]*\\r?$", RegexOptions.Multiline);
+		Check(match.Success && text.IndexOf("citadel/addons", StringComparison.Ordinal) < match.Index, "addons comes before citadel");
+		Check(text.Length > original.Length && text.Replace("citadel/addons", "").Length < text.Length, "original lines kept");
+	}
+
+	private static (byte R, byte G, byte B) Pixel(byte[] vtexC, bool fallback = false)
+	{
+		using Resource resource = Formats.Load(vtexC, "t.vtex_c");
+		byte[] array = new byte[64];
+		if (fallback)
+		{
+			BlockDecoder.Create(BlockFormat.BC3).Decode(vtexC.AsSpan(new Formats.SolidTexture(vtexC).FallbackOffset, 16), 4, 4, array);
+		}
+		else
+		{
+			BlockDecoder.Create(BlockFormat.BC7).Decode(vtexC.AsSpan((int)resource.FileSize, 16), 4, 4, array);
+		}
+		return (R: array[20], G: array[21], B: array[22]);
+	}
+
+	private static bool Near((byte R, byte G, byte B) p, Formats.Rgba c)
+	{
+		if (Math.Abs(p.R - c.R) <= 2 && Math.Abs(p.G - c.G) <= 2)
+		{
+			return Math.Abs(p.B - c.B) <= 2;
+		}
+		return false;
+	}
+
+	private static Dictionary<string, byte[]> Files(byte[] vpk)
+	{
+		using Package package = new Package();
+		package.SetFileName("check_dir.vpk");
+		package.Read(new MemoryStream(vpk));
+		Dictionary<string, byte[]> dictionary = new Dictionary<string, byte[]>();
+		foreach (List<PackageEntry> value in package.Entries.Values)
+		{
+			foreach (PackageEntry item in value)
+			{
+				package.ReadEntry(item, out byte[] output);
+				dictionary[item.GetFullPath()] = output;
+			}
+		}
+		return dictionary;
+	}
+
+	private static void Generated(BuildContext ctx, string scratch)
+	{
+		Console.WriteLine("Generated mods");
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		Formats.Rgba rgba = new Formats.Rgba(0, 229, byte.MaxValue);
+		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba));
+		Check(dictionary.Count > 300, $"hero color: {dictionary.Count} textures in {stopwatch.ElapsedMilliseconds} ms");
+		KeyValuePair<string, byte[]> keyValuePair = dictionary.First();
+		(byte, byte, byte) tuple = Pixel(keyValuePair.Value);
+		Check(Near(tuple, rgba), $"hero texture decodes to {tuple} (want {rgba.Hex}) - {keyValuePair.Key}");
+		Check(Near(Pixel(keyValuePair.Value, fallback: true), new Formats.Rgba((byte)(rgba.R & 0xF8), (byte)(rgba.G & 0xFC), (byte)(rgba.B & 0xF8))) || Near(Pixel(keyValuePair.Value, fallback: true), rgba), $"fallback decodes to {Pixel(keyValuePair.Value, fallback: true)}");
+		Formats.Rgba[] array = new Formats.Rgba[3]
+		{
+			new Formats.Rgba(byte.MaxValue, 43, 214),
+			new Formats.Rgba(1, 2, 3),
+			new Formats.Rgba(254, byte.MaxValue, 128)
+		};
+		int i;
+		for (i = 0; i < array.Length; i++)
+		{
+			Formats.Rgba rgba2 = array[i];
+			byte[] vpk = Mods.SoulOrbs(ctx, rgba2, rgba2);
+			Check(Near(Pixel(Files(vpk).First().Value), rgba2), "solid texture round-trips " + rgba2.Hex);
+		}
+		Dictionary<string, byte[]> dictionary2 = Files(Mods.SoulOrbs(ctx, new Formats.Rgba(byte.MaxValue, 0, byte.MaxValue), new Formats.Rgba(byte.MaxValue, 128, 0)));
+		Check(dictionary2.Count == 2, "soul orbs: " + string.Join(", ", dictionary2.Keys));
+		Check(dictionary2.Any((KeyValuePair<string, byte[]> f) => Near(Pixel(f.Value), new Formats.Rgba(byte.MaxValue, 128, 0))) && dictionary2.Any((KeyValuePair<string, byte[]> f) => Near(Pixel(f.Value), new Formats.Rgba(byte.MaxValue, 0, byte.MaxValue))), "ally and enemy orb colors");
+		byte[] vcssC = ctx.Read("panorama/styles/unit_status_v2.vcss_c");
+		string text = Formats.StyleText(Files(Mods.HealthBars(ctx, new Formats.Rgba(60, byte.MaxValue, 107), new Formats.Rgba(18, 52, 86)))["panorama/styles/unit_status_v2.vcss_c"]);
+		Check(text.Contains("TeamFriendColor: #3CFF6B;") || text.Contains("TeamFriendColor:#3CFF6B;"), "ally health bar color written");
+		Check(text.Contains("#123456;"), "enemy health bar color written");
+		i = text.Length - Formats.StyleText(vcssC).Length;
+		Check(i > -10 && i < 10, "rest of stylesheet unchanged");
+		stopwatch.Restart();
+		Dictionary<string, byte[]> source = Files(Mods.Sounds(ctx, new Dictionary<string, string[]> { ["clink"] = new string[1] { "sounds/hit_indicators/damage_send_default_01.vsnd_c" } }));
+		short[] array2 = Synth.Get("clink").Render();
+		using (Resource resource = Formats.Load(source.Single().Value, "s.vsnd_c"))
+		{
+			Sound sound = (Sound)resource.DataBlock;
+			Check(sound.SampleCount == array2.Length && sound.Channels == 1 && sound.SampleRate == 44100 && sound.Bits == 16, $"sound header: {sound.SampleCount} samples, {sound.Channels} ch, {sound.SampleRate} Hz, {sound.Bits} bit");
+			byte[] sound2 = sound.GetSound();
+			Check(sound2.Length == 44 + array2.Length * 2 && Encoding.ASCII.GetString(sound2, 0, 4) == "RIFF", $"sound data reads back as {sound2.Length}-byte WAV");
+			Check(BitConverter.ToInt16(sound2, 244) == array2[100], "sound samples match");
+		}
+		foreach (ModDef item in Mods.Catalog.Where((ModDef d) => d.Source == "generated" && d.Options.Any((Option o) => o.Kind == "sound")))
+		{
+			byte[] result = Mods.Build(item.Id, Mods.Normalize(item, null), ctx).GetAwaiter().GetResult();
+			Check(Files(result).Count > 0, $"{item.Id}: {Files(result).Count} sounds");
+		}
+		Console.WriteLine($"  (sounds built in {stopwatch.ElapsedMilliseconds} ms)");
+	}
+
+	private static async Task Downloads(BuildContext ctx)
+	{
+		Console.WriteLine("GameBanana downloads");
+		string[] array = new string[2] { "no_shake", "vindicta_scope" };
+		foreach (string id in array)
+		{
+			ModDef def = Mods.Def(id);
+			byte[] array2 = await Mods.Build(id, Mods.Normalize(def, null), ctx);
+			Check(Files(array2).Count > 0, $"{id}: {Files(array2).Count} files, {array2.Length} bytes");
+		}
+	}
+
+	private static async Task InstallerFlow(string realGame, string scratch, HttpClient http)
+	{
+		Console.WriteLine("Installer (scratch game folder)");
+		string fake = Path.Combine(scratch, "Deadlock");
+		Directory.CreateDirectory(Game.Addons(fake));
+		File.WriteAllText(Game.GameInfo(fake), Unpatched(File.ReadAllText(Game.GameInfo(realGame))));
+		File.WriteAllBytes(Path.Combine(Game.Addons(fake), "pak50_dir.vpk"), "someone else's mod"u8.ToArray());
+		Installer inst = new Installer(fake, Path.Combine(scratch, "data"))
+		{
+			SourceDir = realGame
+		};
+		List<PlanStep> source = inst.Plan(Config("#FF0000"));
+		Check(Enumerable.Count(source, (PlanStep p) => p.Action == "install") == 2 && source.Any((PlanStep p) => p.Action == "patch"), "first plan: " + string.Join(", ", source.Select((PlanStep p) => p.Action + " " + p.Title)));
+		await inst.Apply(Config("#FF0000"), http, (string _) =>
+		{
+		});
+		State state = inst.Load();
+		Check(state.Mods.Count == 2 && state.Mods.Values.All((Installed m) => m.File != "pak50_dir.vpk"), "installed into " + string.Join(", ", state.Mods.Values.Select((Installed m) => m.File)) + ", foreign pak50 skipped");
+		Check(File.ReadAllText(Path.Combine(Game.Addons(fake), "pak50_dir.vpk")) == "someone else's mod", "foreign mod untouched");
+		Check(inst.AddonsEnabled() && File.Exists(Game.GameInfo(fake) + ".openlock-backup"), "gameinfo.gi patched with backup");
+		Check(inst.Plan(Config("#FF0000")).Count == 0, "same config plans nothing");
+		string redHash = state.Mods["hero_color"].Sha256;
+		string heroFile = state.Mods["hero_color"].File;
+		Check(inst.Plan(Config("#00FF00")).Single().Action == "update", "color change plans one update");
+		await inst.Apply(Config("#00FF00", hits: false), http, (string _) =>
+		{
+		});
+		state = inst.Load();
+		Check(state.Mods.Count == 1 && state.Mods["hero_color"].File == heroFile && state.Mods["hero_color"].Sha256 != redHash, "update reused its slot, hit sounds removed");
+		inst.Undo((string _) =>
+		{
+		});
+		state = inst.Load();
+		Check(state.Mods.Count == 2 && Installer.Sha256(Path.Combine(Game.Addons(fake), heroFile)) == redHash, "undo restored the red version and hit sounds");
+		inst.RemoveAll((string _) =>
+		{
+		});
+		List<string> list = Directory.GetFiles(Game.Addons(fake)).Select(Path.GetFileName).ToList();
+		Check(list.SequenceEqual(["pak50_dir.vpk"]), "remove all left only the foreign mod (" + string.Join(", ", list) + ")");
+		inst.Undo((string _) =>
+		{
+		});
+		Check(inst.Load().Mods.Count == 2, "undo after remove all brings both back");
+		static Dictionary<string, Wanted> Config(string heroColor, bool hits = true)
+		{
+			return new Dictionary<string, Wanted>
+			{
+				["hero_color"] = new Wanted
+				{
+					On = true,
+					Options = new Dictionary<string, string> { ["color"] = heroColor }
+				},
+				["hit_sounds"] = new Wanted
+				{
+					On = hits,
+					Options = new Dictionary<string, string>
+					{
+						["body"] = "tick",
+						["head"] = "bell"
+					}
+				}
+			};
+		}
+	}
+}

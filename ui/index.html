@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenLock</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="7" y="14" width="18" height="13" rx="3"/>
+        <path d="M11 14v-3a5 5 0 0 1 9.6-2" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="16" cy="20.5" r="2"/>
+      </svg>
+      <div>
+        <h1>OpenLock</h1>
+        <p class="tag">Free, open-source mod picker for Deadlock</p>
+      </div>
+    </div>
+    <div class="game" id="game" aria-live="polite"></div>
+  </header>
+
+  <main id="groups"></main>
+
+  <footer class="bar">
+    <div class="bar-status" id="pendingText" aria-live="polite">No pending changes</div>
+    <div class="bar-actions">
+      <button class="ghost" id="btnUndo" disabled>Undo last change</button>
+      <button class="ghost" id="btnRemoveAll">Remove all</button>
+      <button class="ghost" id="btnAddons">Open addons folder</button>
+      <button class="primary" id="btnApply" disabled>Apply</button>
+    </div>
+  </footer>
+
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle">Apply changes</h2>
+    <p class="muted">OpenLock will make these changes in your Deadlock folder. Other mods stay untouched.</p>
+    <ul id="reviewList" class="steps"></ul>
+    <div class="dialog-actions">
+      <button class="ghost" id="reviewCancel">Cancel</button>
+      <button class="primary" id="reviewOk">Apply</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle"></h2>
+    <p class="muted" id="confirmText"></p>
+    <div class="dialog-actions">
+      <button class="ghost" id="confirmCancel">Cancel</button>
+      <button class="primary" id="confirmOk">OK</button>
+    </div>
+  </dialog>
+
+  <div class="busy" id="busy" hidden>
+    <div class="busy-card" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <div id="busyText">Working</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="alert" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
