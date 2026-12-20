@@ -34,7 +34,7 @@ window.Preview3D = (() => {
     well.prepend(canvas);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x2a2622, 1.4));
