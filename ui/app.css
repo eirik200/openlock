@@ -1,9 +1,12 @@
 :root {
   /* Warm drafting stock ramp */
   --desk: #DDD7C7;
+  --desk-grid: rgba(26, 26, 22, 0.022);
   --paper: #F2EEE4;
   --paper-alt: #EBE6DA;
   --paper-well: #E2DCCB;
+  --paper-hi: #FAF8F2;
+  --steps-bg: #FAF8F2;
   --plate: #171A18;
   --plate-grid: rgba(242, 238, 228, 0.045);
   --plate-ink: #E8E4DA;
@@ -15,12 +18,21 @@
   --rule: rgba(26, 26, 22, 0.18);
   --rule-strong: #1A1A16;
   --rule-soft: rgba(26, 26, 22, 0.11);
+  --swatch-rule: rgba(26, 26, 22, 0.45);
 
   /* Signal vermilion — strictly for primary pressable actions & pending indicators */
   --signal: #BD3418;
   --signal-hover: #A12A12;
+  --signal-text: #BD3418;
+  --signal-border: #7E1E0B;
+  --signal-border-hover: #631607;
   --signal-tint: rgba(189, 52, 24, 0.075);
+  --signal-tint-soft: rgba(189, 52, 24, 0.055);
   --signal-ink: #FAF8F2;
+
+  /* Disabled primary button */
+  --disabled-border: rgba(26, 26, 22, 0.28);
+  --disabled-ink: rgba(26, 26, 22, 0.48);
 
   /* Semantic inks */
   --ok: #1B6644;
@@ -33,6 +45,14 @@
   --bad: #9E1F1F;
   --bad-bg: #F3DCD9;
 
+  /* Elevation & overlays */
+  --shadow-topbar: rgba(26, 26, 22, 0.06);
+  --shadow-plate: rgba(26, 26, 22, 0.1);
+  --shadow-dock: rgba(26, 26, 22, 0.08);
+  --shadow-dialog: rgba(26, 26, 22, 0.25);
+  --shadow-busy: rgba(26, 26, 22, 0.3);
+  --backdrop: rgba(24, 27, 25, 0.62);
+
   --r-sm: 2px;
   --r-md: 4px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -41,6 +61,115 @@
   --font-mono: "GeistMono NF", "IBM Plex Mono", "Cascadia Mono", "DejaVu Sans Mono", ui-monospace, Consolas, monospace;
 
   color-scheme: light;
+}
+
+/* Dark theme ("field manual at night") — keep both blocks identical (explicit toggle + system preference) */
+:root[data-theme="dark"] {
+  --desk: #151411;
+  --desk-grid: rgba(235, 230, 218, 0.03);
+  --paper: #21201C;
+  --paper-alt: #292722;
+  --paper-well: #181714;
+  --paper-hi: #302E28;
+  --steps-bg: #191815;
+  --plate: #111312;
+  --plate-grid: rgba(242, 238, 228, 0.055);
+  --plate-ink: #E8E4DA;
+  --plate-muted: #9E9B90;
+
+  --ink: #EBE6DA;
+  --ink-2: #B9B3A5;
+  --ink-muted: #8E897C;
+  --rule: rgba(235, 230, 218, 0.16);
+  --rule-strong: #4A473E;
+  --rule-soft: rgba(235, 230, 218, 0.09);
+  --swatch-rule: rgba(235, 230, 218, 0.30);
+
+  --signal: #D44225;
+  --signal-hover: #E35234;
+  --signal-text: #F26B4E;
+  --signal-border: #8A2410;
+  --signal-border-hover: #A42D16;
+  --signal-tint: rgba(224, 83, 53, 0.14);
+  --signal-tint-soft: rgba(224, 83, 53, 0.10);
+  --signal-ink: #FFFDF8;
+
+  --disabled-border: rgba(235, 230, 218, 0.18);
+  --disabled-ink: rgba(235, 230, 218, 0.38);
+
+  --ok: #4CC38A;
+  --ok-tint: rgba(76, 195, 138, 0.14);
+
+  --warn: #EAB34B;
+  --warn-bg: #2F2616;
+  --warn-rule: #C88E26;
+
+  --bad: #F26D6D;
+  --bad-bg: #331D1D;
+
+  --shadow-topbar: rgba(0, 0, 0, 0.35);
+  --shadow-plate: rgba(0, 0, 0, 0.42);
+  --shadow-dock: rgba(0, 0, 0, 0.45);
+  --shadow-dialog: rgba(0, 0, 0, 0.65);
+  --shadow-busy: rgba(0, 0, 0, 0.65);
+  --backdrop: rgba(8, 9, 8, 0.76);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --desk: #151411;
+    --desk-grid: rgba(235, 230, 218, 0.03);
+    --paper: #21201C;
+    --paper-alt: #292722;
+    --paper-well: #181714;
+    --paper-hi: #302E28;
+    --steps-bg: #191815;
+    --plate: #111312;
+    --plate-grid: rgba(242, 238, 228, 0.055);
+    --plate-ink: #E8E4DA;
+    --plate-muted: #9E9B90;
+
+    --ink: #EBE6DA;
+    --ink-2: #B9B3A5;
+    --ink-muted: #8E897C;
+    --rule: rgba(235, 230, 218, 0.16);
+    --rule-strong: #4A473E;
+    --rule-soft: rgba(235, 230, 218, 0.09);
+    --swatch-rule: rgba(235, 230, 218, 0.30);
+
+    --signal: #D44225;
+    --signal-hover: #E35234;
+    --signal-text: #F26B4E;
+    --signal-border: #8A2410;
+    --signal-border-hover: #A42D16;
+    --signal-tint: rgba(224, 83, 53, 0.14);
+    --signal-tint-soft: rgba(224, 83, 53, 0.10);
+    --signal-ink: #FFFDF8;
+
+    --disabled-border: rgba(235, 230, 218, 0.18);
+    --disabled-ink: rgba(235, 230, 218, 0.38);
+
+    --ok: #4CC38A;
+    --ok-tint: rgba(76, 195, 138, 0.14);
+
+    --warn: #EAB34B;
+    --warn-bg: #2F2616;
+    --warn-rule: #C88E26;
+
+    --bad: #F26D6D;
+    --bad-bg: #331D1D;
+
+    --shadow-topbar: rgba(0, 0, 0, 0.35);
+    --shadow-plate: rgba(0, 0, 0, 0.42);
+    --shadow-dock: rgba(0, 0, 0, 0.45);
+    --shadow-dialog: rgba(0, 0, 0, 0.65);
+    --shadow-busy: rgba(0, 0, 0, 0.65);
+    --backdrop: rgba(8, 9, 8, 0.76);
+
+    color-scheme: dark;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -54,8 +183,8 @@ body {
   background-color: var(--desk);
   /* Subtle drafting stock grid (low contrast so it reads as material, not noise) */
   background-image:
-    linear-gradient(to right, rgba(26, 26, 22, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(26, 26, 22, 0.022) 1px, transparent 1px);
+    linear-gradient(to right, var(--desk-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--desk-grid) 1px, transparent 1px);
   background-size: 24px 24px;
   color: var(--ink);
   font: 13.5px/1.38 var(--font-sans);
@@ -87,7 +216,7 @@ button, select, input {
   z-index: 12;
   background: var(--paper);
   border-bottom: 1.5px solid var(--rule-strong);
-  box-shadow: 0 2px 10px rgba(26, 26, 22, 0.06);
+  box-shadow: 0 2px 10px var(--shadow-topbar);
 }
 
 .topbar-inner {
@@ -184,7 +313,7 @@ h1 {
 }
 
 .ledger-item.installed strong { color: var(--ok); }
-.ledger-item.pending strong { color: var(--signal); }
+.ledger-item.pending strong { color: var(--signal-text); }
 .ledger-item.fix strong { color: var(--warn); }
 
 .game {
@@ -344,7 +473,7 @@ h1 {
   border: 1.5px solid var(--rule-strong);
   border-radius: var(--r-md);
   overflow: hidden;
-  box-shadow: 2px 2px 0 rgba(26, 26, 22, 0.1);
+  box-shadow: 2px 2px 0 var(--shadow-plate);
   transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
 }
 
@@ -426,11 +555,11 @@ h1 {
 }
 
 .state-tag.pending {
-  color: var(--signal);
+  color: var(--signal-text);
   font-weight: 600;
   padding: 1px 5px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--signal);
+  border: 1px solid var(--signal-text);
   background: var(--paper);
 }
 
@@ -573,8 +702,8 @@ h1 {
 }
 
 .credit a:hover {
-  color: var(--signal);
-  text-decoration-color: var(--signal);
+  color: var(--signal-text);
+  text-decoration-color: var(--signal-text);
 }
 
 /* Single hairline divider above controls instead of a bordered box inside a card */
@@ -643,7 +772,7 @@ h1 {
   width: 17px;
   height: 17px;
   border-radius: 2px;
-  border: 1px solid rgba(26, 26, 22, 0.45);
+  border: 1px solid var(--swatch-rule);
   padding: 0;
   cursor: pointer;
   transition: transform 120ms var(--ease);
@@ -666,7 +795,7 @@ select {
   cursor: pointer;
 }
 
-select:hover { background: #FAF8F2; }
+select:hover { background: var(--paper-hi); }
 
 .check {
   display: inline-flex;
@@ -776,7 +905,7 @@ select:hover { background: #FAF8F2; }
 .sound-row.st-install,
 .sound-row.st-update,
 .sound-row.st-remove {
-  background: rgba(189, 52, 24, 0.055);
+  background: var(--signal-tint-soft);
 }
 
 .sound-row.st-outdated { background: var(--bad-bg); }
@@ -888,24 +1017,25 @@ button {
   transition: background-color 120ms var(--ease), border-color 120ms var(--ease), transform 120ms var(--ease);
 }
 
-button:hover:not(:disabled) { background: #FAF8F2; }
+button:hover:not(:disabled) { background: var(--paper-hi); }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.42; cursor: default; }
 
 button.small { padding: 4px 10px; font-size: 12px; }
+button.theme-btn { width: 28px; height: 28px; padding: 0; flex: none; }
 button.ghost { background: transparent; }
 
 button.signal-btn {
   background: var(--signal);
-  border-color: #7E1E0B;
+  border-color: var(--signal-border);
   color: var(--signal-ink);
   font-weight: 600;
-  box-shadow: 0 1px 0 #7E1E0B;
+  box-shadow: 0 1px 0 var(--signal-border);
 }
 
 button.signal-btn:hover:not(:disabled) {
   background: var(--signal-hover);
-  border-color: #631607;
+  border-color: var(--signal-border-hover);
 }
 
 button.play-btn {
@@ -923,25 +1053,25 @@ button.play-btn:hover:not(:disabled) {
 
 .apply-btn {
   background: var(--signal);
-  border: 1.5px solid #7E1E0B;
+  border: 1.5px solid var(--signal-border);
   color: var(--signal-ink);
   font-size: 14px;
   font-weight: 600;
   padding: 8px 22px;
   min-width: 132px;
-  box-shadow: 0 2px 0 #7E1E0B;
+  box-shadow: 0 2px 0 var(--signal-border);
 }
 
 .apply-btn:hover:not(:disabled) {
   background: var(--signal-hover);
-  border-color: #631607;
+  border-color: var(--signal-border-hover);
 }
 
 /* Crisp, intentionally inactive disabled Apply button */
 .apply-btn:disabled {
   background: var(--paper-alt);
-  border: 1.5px solid rgba(26, 26, 22, 0.28);
-  color: rgba(26, 26, 22, 0.48);
+  border: 1.5px solid var(--disabled-border);
+  color: var(--disabled-ink);
   box-shadow: none;
   opacity: 1;
 }
@@ -967,7 +1097,7 @@ button.play-btn:hover:not(:disabled) {
   padding: 8px 20px;
   background: var(--paper);
   border-top: 2px solid var(--rule-strong);
-  box-shadow: 0 -4px 16px rgba(26, 26, 22, 0.08);
+  box-shadow: 0 -4px 16px var(--shadow-dock);
 }
 
 .dock-left {
@@ -994,7 +1124,7 @@ button.play-btn:hover:not(:disabled) {
 .pending-chip.has {
   border-color: var(--ink);
   color: var(--ink);
-  background: #FAF8F2;
+  background: var(--paper-hi);
 }
 
 .pending-chip.warn {
@@ -1026,7 +1156,7 @@ button.play-btn:hover:not(:disabled) {
   text-overflow: ellipsis;
 }
 
-.dock-headline.has { color: var(--signal); }
+.dock-headline.has { color: var(--signal-text); }
 .dock-headline.warn { color: var(--warn); }
 
 .dock-sub {
@@ -1054,10 +1184,10 @@ dialog {
   border-radius: var(--r-md);
   padding: 0;
   width: min(540px, 92vw);
-  box-shadow: 6px 6px 0 rgba(26, 26, 22, 0.25);
+  box-shadow: 6px 6px 0 var(--shadow-dialog);
 }
 
-dialog::backdrop { background: rgba(24, 27, 25, 0.62); }
+dialog::backdrop { background: var(--backdrop); }
 
 .dialog-head {
   padding: 12px 18px;
@@ -1088,7 +1218,7 @@ dialog h2 {
   border-radius: var(--r-sm);
   max-height: 48vh;
   overflow: auto;
-  background: #FAF8F2;
+  background: var(--steps-bg);
 }
 
 .steps li {
@@ -1116,7 +1246,7 @@ dialog h2 {
 .act.install { color: var(--ok); background: var(--ok-tint); }
 .act.update { color: var(--warn); background: var(--warn-bg); }
 .act.remove { color: var(--bad); background: var(--bad-bg); }
-.act.patch { color: var(--signal); background: var(--signal-tint); }
+.act.patch { color: var(--signal-text); background: var(--signal-tint); }
 
 .steps .file {
   color: var(--ink-muted);
@@ -1139,7 +1269,7 @@ dialog h2 {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgba(24, 27, 25, 0.62);
+  background: var(--backdrop);
   display: grid;
   place-items: center;
 }
@@ -1155,7 +1285,7 @@ dialog h2 {
   background: var(--paper);
   border: 2px solid var(--rule-strong);
   border-radius: var(--r-md);
-  box-shadow: 5px 5px 0 rgba(26, 26, 22, 0.3);
+  box-shadow: 5px 5px 0 var(--shadow-busy);
 }
 
 .spinner {
@@ -1190,7 +1320,7 @@ dialog h2 {
   background: var(--plate);
   color: var(--plate-ink);
   border: 2px solid var(--rule-strong);
-  box-shadow: 4px 4px 0 rgba(26, 26, 22, 0.25);
+  box-shadow: 4px 4px 0 var(--shadow-dialog);
   font-size: 13px;
   font-weight: 500;
 }
