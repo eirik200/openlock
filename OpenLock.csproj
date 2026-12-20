@@ -13,10 +13,13 @@
     <Company>OpenLock</Company>
     <Product>OpenLock</Product>
     <Description>Free, open-source mod picker for Deadlock</Description>
+    <ApplicationIcon>assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="ui/**/*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/icon-256.png" LogicalName="icon-256.png" />
+    <EmbeddedResource Include="assets/icon.ico" LogicalName="icon.ico" />
   </ItemGroup>
 
   <ItemGroup>

@@ -55,6 +55,7 @@ internal sealed class AppWindow
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLock/" + Program.Version);
 		gameDir = File.Exists(GameDirPath) && Game.IsGameDir(File.ReadAllText(GameDirPath).Trim()) ? File.ReadAllText(GameDirPath).Trim() : Game.Find();
 		Directory.CreateDirectory(Program.DataDir);
+		string? icon = WriteIcon();
 		window = new PhotinoWindow()
 			.SetLogVerbosity(Environment.GetEnvironmentVariable("OPENLOCK_DEVTOOLS") == "1" ? 2 : 0)
 			.SetTitle("OpenLock")
@@ -67,8 +68,39 @@ internal sealed class AppWindow
 			.SetDevToolsEnabled(Debugger.IsAttached || Environment.GetEnvironmentVariable("OPENLOCK_DEVTOOLS") == "1")
 			.SetTemporaryFilesPath(Path.Combine(Program.DataDir, "WebView2"))
 			.RegisterCustomSchemeHandler(Scheme, Serve)
-			.RegisterWebMessageReceivedHandler((object? _, string raw) => Task.Run(() => OnMessage(raw)))
-			.Load(new Uri(Origin + "index.html"));
+			.RegisterWebMessageReceivedHandler((object? _, string raw) => Task.Run(() => OnMessage(raw)));
+		if (icon != null)
+		{
+			window.SetIconFile(icon);
+		}
+		window.Load(new Uri(Origin + "index.html"));
+	}
+
+	/// <summary>Writes the embedded window icon into the data dir and returns its path, or null if that fails.</summary>
+	private static string? WriteIcon()
+	{
+		try
+		{
+			bool windows = OperatingSystem.IsWindows();
+			string path = Path.Combine(Program.DataDir, windows ? "icon.ico" : "icon.png");
+			using Stream? embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream(windows ? "icon.ico" : "icon-256.png");
+			if (embedded == null)
+			{
+				return null;
+			}
+			using MemoryStream buffer = new MemoryStream();
+			embedded.CopyTo(buffer);
+			byte[] bytes = buffer.ToArray();
+			if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
+			{
+				File.WriteAllBytes(path, bytes);
+			}
+			return path;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
 	}
 
 	public void Run()
