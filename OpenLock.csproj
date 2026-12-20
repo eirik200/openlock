@@ -28,4 +28,11 @@
     <PackageReference Include="TinyBCSharp" Version="0.1.2" />
   </ItemGroup>
 
+  <!-- Some native packages ship debug symbols (libSkiaSharp.pdb is 89 MB); keep them out of releases. -->
+  <Target Name="DropNativeSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
 </Project>
