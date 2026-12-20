@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OpenLock;
@@ -32,19 +33,79 @@ public sealed class Installer(string gameDir, string dataDir)
 
 	private string AddonsDir => Game.Addons(gameDir);
 
+	private string PrevStatePath => StatePath + ".prev";
+
+	/// <summary>Set when state.json was unreadable and had to be set aside; shown once to the player (see <see cref="TakeNotice"/>).</summary>
+	private static string? stateNotice;
+
+	public static string? TakeNotice()
+	{
+		return Interlocked.Exchange(ref stateNotice, null);
+	}
+
 	public State Load()
 	{
 		if (!File.Exists(StatePath))
 		{
 			return new State();
 		}
-		return JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) ?? new State();
+		try
+		{
+			return Read(StatePath);
+		}
+		catch (JsonException)
+		{
+			return Recover();
+		}
+	}
+
+	private static State Read(string path)
+	{
+		return JsonSerializer.Deserialize<State>(File.ReadAllText(path)) ?? throw new JsonException("state is empty");
+	}
+
+	/// <summary>
+	/// state.json is corrupt: keep the bad file as state.json.bad and carry on from the last good copy (state.json.prev),
+	/// or from nothing. Ownership is checked by file hash everywhere, so a stale or empty state can only make OpenLock
+	/// leave more files alone (they count as other mods), never touch a file that isn't its own.
+	/// </summary>
+	private State Recover()
+	{
+		File.Copy(StatePath, StatePath + ".bad", overwrite: true);
+		State state;
+		string message;
+		try
+		{
+			state = Read(PrevStatePath);
+			message = "OpenLock's record of its mods (state.json) was damaged. It went back to the last good copy; the damaged file is kept as state.json.bad.";
+		}
+		catch (Exception ex) when (ex is JsonException or IOException)
+		{
+			state = new State();
+			message = "OpenLock's record of its mods (state.json) was damaged and has been reset; the damaged file is kept as state.json.bad. Mod files OpenLock installed before are now treated as other mods and left alone.";
+		}
+		Commit(state);
+		Interlocked.Exchange(ref stateNotice, message);
+		return state;
 	}
 
 	private void Save(State s)
 	{
 		Directory.CreateDirectory(dataDir);
-		File.WriteAllText(StatePath, JsonSerializer.Serialize(s, Json));
+		if (File.Exists(StatePath))
+		{
+			File.Copy(StatePath, PrevStatePath, overwrite: true);
+		}
+		Commit(s);
+	}
+
+	/// <summary>Writes state.json through a temp file, so a crash mid-write leaves the old file whole.</summary>
+	private void Commit(State s)
+	{
+		Directory.CreateDirectory(dataDir);
+		string text = StatePath + ".tmp";
+		File.WriteAllText(text, JsonSerializer.Serialize(s, Json));
+		File.Move(text, StatePath, overwrite: true);
 	}
 
 	public string KeyFor(string id, SortedDictionary<string, string> options)

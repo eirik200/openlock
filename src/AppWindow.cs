@@ -333,6 +333,7 @@ internal sealed class AppWindow
 			found = true,
 			gameDir = gameDir,
 			addonsEnabled = installer.AddonsEnabled(),
+			notice = Installer.TakeNotice(),
 			installed = state.Mods.ToDictionary((KeyValuePair<string, Installed> kv) => kv.Key, (KeyValuePair<string, Installed> kv) => new
 			{
 				File = kv.Value.File,

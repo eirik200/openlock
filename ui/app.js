@@ -1017,4 +1017,5 @@ window.addEventListener('resize', () => {
   renderGame();
   renderCards();
   loadPreviews();
+  if (status.notice) toast(status.notice, 'error');
 })().catch((e) => toast(e.message, 'error'));

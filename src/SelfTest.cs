@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TinyBCSharp;
@@ -326,6 +327,43 @@ internal static class SelfTest
 		return Directory.GetFiles(Game.Addons(game), "*.vpk").OrderBy((string f) => f, StringComparer.Ordinal).ToDictionary((string f) => Path.GetFileName(f), Installer.Sha256);
 	}
 
+	/// <summary>A damaged state.json is set aside and never makes OpenLock claim, change or delete a file that isn't its own.</summary>
+	private static void StateRecovery(Installer inst, string game, string data, HttpClient http)
+	{
+		string statePath = Path.Combine(data, "state.json");
+		Check(!Directory.GetFiles(data, "*.tmp").Any() && File.Exists(statePath + ".prev"), "saving leaves no temp file behind and keeps the previous copy");
+		Dictionary<string, string> files = AddonHashes(game);
+		Installer.TakeNotice();
+		HashSet<string> good = JsonSerializer.Deserialize<State>(File.ReadAllText(statePath + ".prev"))!.Mods.Keys.ToHashSet();
+		File.WriteAllText(statePath, "{ \"Mods\": { \"hero_color\": { \"File\": \"pak5");
+		State back = inst.Load();
+		Check(back.Mods.Keys.ToHashSet().SetEquals(good) && File.ReadAllText(statePath + ".bad").StartsWith("{ \"Mods\"") && Installer.TakeNotice() != null,
+			$"damaged state.json: kept as state.json.bad, last good copy used ({back.Mods.Count} mods), player told");
+		Check(inst.Load().Mods.Count == back.Mods.Count && Installer.TakeNotice() == null, "state.json was rewritten whole, the next load is quiet");
+		File.Delete(statePath + ".prev");
+		File.WriteAllText(statePath, "");
+		Check(inst.Load().Mods.Count == 0 && Installer.TakeNotice() != null, "damaged state.json with no earlier copy: starts empty and says so");
+		// The files OpenLock wrote before are now just other mods: nothing touches them, new mods go to free slots.
+		List<PlanStep> plan = inst.Plan(Config());
+		Check(plan.Count(p => p.Action == "install") == 2, "after losing state both mods plan as new installs");
+		inst.Apply(Config(), http, _ =>
+		{
+		}).GetAwaiter().GetResult();
+		Check(files.All(f => AddonHashes(game).TryGetValue(f.Key, out string? h) && h == f.Value), "old mod files untouched by the new install");
+		inst.RemoveAll(_ =>
+		{
+		});
+		Check(AddonHashes(game).SequenceEqual(files), "remove all took out only the new files");
+		static Dictionary<string, Wanted> Config()
+		{
+			return new Dictionary<string, Wanted>
+			{
+				["hero_color"] = new Wanted { On = true, Options = new Dictionary<string, string> { ["color"] = "#0000FF" } },
+				["hit_sounds"] = new Wanted { On = true, Options = new Dictionary<string, string> { ["body"] = "tick", ["head"] = "bell" } }
+			};
+		}
+	}
+
 	private static async Task InstallerFlow(string realGame, string scratch, HttpClient http)
 	{
 		Console.WriteLine("Installer (scratch game folder)");
@@ -384,6 +422,7 @@ internal static class SelfTest
 		{
 		});
 		Check(inst.Load().Mods.Count == 2, "undo after remove all brings both back");
+		StateRecovery(inst, fake, Path.Combine(scratch, "data"), http);
 		static Dictionary<string, Wanted> Config(string heroColor, bool hits = true)
 		{
 			return new Dictionary<string, Wanted>
