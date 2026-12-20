@@ -15,16 +15,18 @@ let busyNow = false;
 const waiting = new Map();
 let nextId = 1;
 
+// Photino gives every platform the same two functions: window.external.sendMessage(string)
+// and window.external.receiveMessage(callback). Messages are JSON strings.
 function call(cmd, extra = {}) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     waiting.set(id, { resolve, reject });
-    window.chrome.webview.postMessage({ id, cmd, ...extra });
+    window.external.sendMessage(JSON.stringify({ id, cmd, ...extra }));
   });
 }
 
-window.chrome.webview.addEventListener('message', (e) => {
-  const m = e.data;
+window.external.receiveMessage((raw) => {
+  const m = JSON.parse(raw);
   if (m.event === 'progress') { $('#busyText').textContent = m.text; return; }
   const w = waiting.get(m.id);
   if (!w) return;
@@ -110,7 +112,7 @@ function renderGame() {
   if (!status.found) {
     g.append(
       el('span', { class: 'pill bad' }, el('span', { class: 'dot' }), 'Deadlock not found'),
-      el('button', { class: 'small', onclick: pickGame }, 'Find Deadlock'));
+      el('button', { class: 'small', 'data-role': 'pick-game', onclick: pickGame }, 'Find Deadlock'));
     return;
   }
   g.append(el('span', { class: 'pill', title: status.gameDir }, el('span', { class: 'dot' }), status.gameDir));
@@ -118,7 +120,7 @@ function renderGame() {
     g.append(el('span', { class: 'pill warn', title: 'A game update switched mods off. Apply switches them back on.' },
       el('span', { class: 'dot' }), 'Mods switched off in gameinfo.gi'));
   }
-  g.append(el('button', { class: 'small ghost', onclick: pickGame }, 'Change'));
+  g.append(el('button', { class: 'small ghost', 'data-role': 'pick-game', onclick: pickGame }, 'Change'));
 }
 
 function optionRow(def, opt) {
@@ -171,7 +173,7 @@ function optionRow(def, opt) {
 function card(def) {
   const want = config[def.id];
   const sw = el('input', {
-    type: 'checkbox', checked: want.on, 'aria-label': `${def.title}: on or off`,
+    type: 'checkbox', checked: want.on, 'aria-label': `${def.title}: on or off`, 'data-role': 'switch',
     onchange: (e) => { want.on = e.target.checked; refresh(); },
   });
   const source = def.source === 'gamebanana'

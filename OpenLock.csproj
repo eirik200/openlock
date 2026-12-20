@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
     <PackageReference Include="ValveResourceFormat" Version="20.1.7467" />
     <PackageReference Include="ValvePak" Version="7.2.0.221" />
     <PackageReference Include="ValveKeyValue" Version="0.70.0.499" />
