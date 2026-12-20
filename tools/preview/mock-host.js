@@ -167,12 +167,24 @@
         installed = last.installed;
         return status();
       }
+      case 'heroes':
+      case 'heroModel': {
+        if (!found) throw new Error("Deadlock wasn't found.");
+        const index = await models;
+        if (!index) throw new Error('no exported models; run OpenLock --export-previews tools/preview/cache');
+        if (msg.cmd === 'heroes') return index.heroes;
+        const m = index.models[msg.hero];
+        if (!m) throw new Error(`${msg.hero} isn't exported; run OpenLock --export-previews tools/preview/cache`);
+        await sleep(200);
+        return { url: m.Url, tint: m.Tint, animated: m.Animated };
+      }
       case 'openAddons': return null;
       case 'openUrl': console.log('[mock] open', msg.url); return null;
       default: throw new Error('unknown command ' + msg.cmd);
     }
   }
 
+  const models = fetch('/__preview/models.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const ready = fetch('/__preview/fixture.json').then((r) => r.json()).then((f) => { fixture = f; setupScenario(); });
 
   window.external = {

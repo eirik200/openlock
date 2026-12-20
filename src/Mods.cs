@@ -21,14 +21,23 @@ public static class Mods
 
 	public static readonly ModDef[] Catalog = new ModDef[13]
 	{
-		new ModDef("hero_color", "Hero color", "Colors", "One solid color on every hero model, so heroes stand out from the map.", "generated", new Option[1] { Color("color", "Color", "#00E5FF") }, null, null, "Hair, glass and other see-through parts keep their normal look."),
+		new ModDef("hero_color", "Hero color", "Colors", "One solid color on every hero model, so heroes stand out from the map.", "generated", new Option[2]
+		{
+			Color("color", "Color", "#00E5FF"),
+			new Option("glow", "Glow", "choice", "soft", new Choice[3]
+			{
+				new Choice("off", "None, lit by the map"),
+				new Choice("soft", "Soft"),
+				new Choice("strong", "Strong")
+			})
+		}, null, null, "Hair, glass and other see-through parts keep their normal look."),
 		new ModDef("soul_orbs", "Soul orbs", "Colors", "Soul orbs in one color, or one color per team.", "generated", new Option[3]
 		{
 			Color("color", "Orb color", "#FF2BD6"),
 			new Option("perTeam", "Different color for enemy orbs", "toggle", "false"),
 			Color("enemy", "Enemy orb color", "#FF8A00", "perTeam")
 		}, null, null, "Changes the orb itself; its glow trail keeps the game's colors."),
-		new ModDef("health_bars", "Health bars", "Colors", "Your colors for ally and enemy health bars over heads.", "generated", new Option[2]
+		new ModDef("health_bars", "Health bars", "Colors", "Your colors for ally and enemy health bars above their heads.", "generated", new Option[2]
 		{
 			Color("ally", "Ally", "#3CFF6B"),
 			Color("enemy", "Enemy", "#FF3B3B")
@@ -55,7 +64,7 @@ public static class Mods
 			{
 				new Choice("scope", "Scope only"),
 				new Choice("circle_scope", "Scope + charge circle moved"),
-				new Choice("all", "Scope + circle + louder charge sound")
+				new Choice("all", "Scope + charge circle + louder charge sound")
 			})
 		}, "Cleaner Vindicta Scope by NickyNoo", "https://gamebanana.com/mods/672151"),
 		new ModDef("no_shake", "No screen shake", "Visuals", "Removes camera shake from abilities, ultimates and boss deaths.", "gamebanana", Array.Empty<Option>(), "NoCameraShake by Null .", "https://gamebanana.com/mods/735742"),
@@ -116,7 +125,7 @@ public static class Mods
 		switch (id)
 		{
 		case "hero_color":
-			return Task.Run(() => HeroColor(ctx, Formats.Rgba.Parse(o["color"])));
+			return Task.Run(() => HeroColor(ctx, Formats.Rgba.Parse(o["color"]), o["glow"]));
 		case "soul_orbs":
 			return Task.Run(() => SoulOrbs(ctx, Formats.Rgba.Parse(o["color"]), Formats.Rgba.Parse((o["perTeam"] == "true") ? o["enemy"] : o["color"])));
 		case "health_bars":
@@ -187,22 +196,64 @@ public static class Mods
 		return ((from x in ctx.Pak.Entries["vtex_c"]
 			where x.GetFullPath().StartsWith(prefix, StringComparison.Ordinal)
 			orderby x.TotalLength
-			select x).FirstOrDefault() ?? throw new FileNotFoundException("Can't find " + what + " in the game files.")).GetFullPath();
+			select x).FirstOrDefault() ?? throw new FileNotFoundException("Can't find " + what + " in the game files. The game changed and OpenLock needs an update.")).GetFullPath();
 	}
 
-	public static byte[] HeroColor(BuildContext ctx, Formats.Rgba color)
+	/// <summary>How strongly a recolored hero lights itself (self-illumination), so it reads in dark spots too.</summary>
+	public static double GlowScale(string glow)
+	{
+		return glow switch
+		{
+			"soft" => 0.4,
+			"strong" => 0.85,
+			_ => 0.0,
+		};
+	}
+
+	public static byte[] HeroColor(BuildContext ctx, Formats.Rgba color, string glow)
 	{
 		ctx.Progress("Reading hero materials");
+		(HashSet<string> textures, List<string> materials) = HeroColorTargets(ctx.Pak);
+		ctx.Progress($"Coloring {textures.Count} hero textures");
+		byte[] bytes = Template(ctx).Make(color);
+		List<(string, byte[])> files = textures.Order().Select((string t) => (t + "_c", bytes)).ToList();
+		double scale = GlowScale(glow);
+		if (scale > 0)
+		{
+			ctx.Progress($"Adding glow to {materials.Count} hero materials");
+			Dictionary<string, long> ints = new Dictionary<string, long> { ["F_SELF_ILLUM"] = 1 };
+			Dictionary<string, double> floats = new Dictionary<string, double>
+			{
+				["g_flSelfIllumScale1"] = scale,
+				["g_flSelfIllumAlbedoFactor1"] = 1.0
+			};
+			Dictionary<string, double[]> vectors = new Dictionary<string, double[]> { ["g_vSelfIllumTint1"] = new double[4] { 1.0, 1.0, 1.0, 0.0 } };
+			foreach (string m in materials.Order())
+			{
+				files.Add((m, Formats.SetMaterialParams(ctx.Read(m), m, ints, floats, vectors)));
+			}
+		}
+		return Pack(files);
+	}
+
+	/// <summary>
+	/// What the hero color mod changes: every g_tColor texture of a hero material, minus textures that
+	/// any see-through material (hair, glass) also uses (paths without "_c"), and the hero materials
+	/// (vmat_c paths) that use one of those textures.
+	/// </summary>
+	public static (HashSet<string> Textures, List<string> Materials) HeroColorTargets(Package pak)
+	{
 		HashSet<string> hashSet = new HashSet<string>();
 		HashSet<string> hashSet2 = new HashSet<string>();
-		foreach (PackageEntry item in ctx.Pak.Entries["vmat_c"])
+		List<(string Material, string Texture)> uses = new List<(string, string)>();
+		foreach (PackageEntry item in pak.Entries["vmat_c"])
 		{
 			string fullPath = item.GetFullPath();
 			if (!fullPath.StartsWith("models/heroes", StringComparison.Ordinal))
 			{
 				continue;
 			}
-			ctx.Pak.ReadEntry(item, out byte[] output);
+			pak.ReadEntry(item, out byte[] output);
 			using Resource resource = Formats.Load(output, fullPath);
 			Block dataBlock = resource.DataBlock;
 			Material mat = dataBlock as Material;
@@ -213,7 +264,12 @@ public static class Mods
 			value = value.Replace("resource:", "").Trim('"');
 			if (value.StartsWith("models/heroes", StringComparison.Ordinal))
 			{
-				(SeeThroughFlags.Any((string f) => mat.IntParams.TryGetValue(f, out var value2) && value2 != 0) ? hashSet2 : hashSet).Add(value);
+				bool seeThrough = SeeThroughFlags.Any((string f) => mat.IntParams.TryGetValue(f, out var value2) && value2 != 0);
+				(seeThrough ? hashSet2 : hashSet).Add(value);
+				if (!seeThrough)
+				{
+					uses.Add((fullPath, value));
+				}
 			}
 		}
 		hashSet.ExceptWith(hashSet2);
@@ -221,10 +277,7 @@ public static class Mods
 		{
 			throw new InvalidDataException("Found no hero color textures; the game changed and OpenLock needs an update.");
 		}
-		ctx.Progress($"Coloring {hashSet.Count} hero textures");
-		byte[] bytes = Template(ctx).Make(color);
-		return Pack(from t in hashSet.Order()
-			select (t + "_c", bytes: bytes));
+		return (hashSet, uses.Where(u => hashSet.Contains(u.Texture)).Select(u => u.Material).Distinct().ToList());
 	}
 
 	public static byte[] SoulOrbs(BuildContext ctx, Formats.Rgba orb, Formats.Rgba enemy)
@@ -243,7 +296,7 @@ public static class Mods
 			using Resource resource = Formats.Load(ctx.Read(text), text);
 			if (!((Material)resource.DataBlock).TextureParams.TryGetValue("g_tColor", out string value))
 			{
-				throw new InvalidDataException(text + " has no color texture");
+				throw new InvalidDataException("Can't find the color texture for " + text + ". The game changed and OpenLock needs an update.");
 			}
 			list.Add((value.Replace("resource:", "").Trim('"') + "_c", solidTexture.Make(c)));
 		}
@@ -277,19 +330,19 @@ public static class Mods
 	private static async Task<byte[]> GameBanana(BuildContext ctx, int modId, string describes)
 	{
 		ctx.Progress($"Looking up GameBanana mod {modId}");
-		GbMod gbMod = (await ctx.Http.GetFromJsonAsync<GbMod>($"https://gamebanana.com/apiv11/Mod/{modId}?_csvProperties=_aFiles")) ?? throw new InvalidDataException($"GameBanana returned nothing for mod {modId}");
+		GbMod gbMod = (await ctx.Http.GetFromJsonAsync<GbMod>($"https://gamebanana.com/apiv11/Mod/{modId}?_csvProperties=_aFiles")) ?? throw new InvalidDataException($"GameBanana sent no data for mod {modId}. Check your internet connection and try again.");
 		GbFile file = (from f in gbMod._aFiles ?? Array.Empty<GbFile>()
 			where Regex.IsMatch(f._sDescription ?? "", describes, RegexOptions.IgnoreCase)
 			where !Regex.IsMatch(f._sDescription ?? "", "obsolete|outdated", RegexOptions.IgnoreCase)
 			orderby f._tsDateAdded descending
-			select f).FirstOrDefault() ?? throw new InvalidDataException($"GameBanana mod {modId} has no file matching \"{describes}\" any more.");
+			select f).FirstOrDefault() ?? throw new InvalidDataException($"GameBanana mod {modId} no longer has a file matching \"{describes}\". OpenLock needs an update.");
 		if (!file._sFile.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
 		{
-			throw new NotSupportedException(file._sFile + " is not a .zip; OpenLock only unpacks zip files so far.");
+			throw new NotSupportedException(file._sFile + " is not a .zip file. OpenLock can only unpack zip files.");
 		}
 		if (!Uri.TryCreate(file._sDownloadUrl, UriKind.Absolute, out Uri result) || result.Scheme != "https" || !result.Host.EndsWith("gamebanana.com"))
 		{
-			throw new InvalidDataException("Unexpected download link " + file._sDownloadUrl);
+			throw new InvalidDataException("GameBanana gave an unexpected download link: " + file._sDownloadUrl + ". OpenLock only downloads from gamebanana.com.");
 		}
 		string cached = Path.Combine(ctx.CacheDir, $"gb_{file._idRow}.zip");
 		if (!File.Exists(cached))
@@ -301,7 +354,7 @@ public static class Mods
 		List<ZipArchiveEntry> list = zip.Entries.Where((ZipArchiveEntry z) => z.FullName.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)).ToList();
 		if (list.Count != 1)
 		{
-			throw new InvalidDataException($"{file._sFile} has {list.Count} VPK files; OpenLock expects exactly one.");
+			throw new InvalidDataException($"{file._sFile} has {list.Count} VPK files. OpenLock can only install a mod with exactly one.");
 		}
 		using Stream s = list[0].Open();
 		using MemoryStream ms = new MemoryStream();

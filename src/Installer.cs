@@ -170,7 +170,7 @@ public sealed class Installer(string gameDir, string dataDir)
 				return text;
 			}
 		}
-		throw new IOException($"No free slot between pak{50} and pak{99} in the addons folder.");
+		throw new IOException($"No free slot between pak{50} and pak{99} in the addons folder. Delete some mod files from that folder and try again.");
 	}
 
 	private void DeleteOurs(Installed i)
@@ -290,7 +290,7 @@ public sealed class Installer(string gameDir, string dataDir)
 				string text3 = Path.Combine(AddonsDir, installed.File);
 				if (File.Exists(text3))
 				{
-					throw new IOException(installed.File + " is now used by another mod, so OpenLock can't put its old file back.");
+					throw new IOException(installed.File + " is now used by another mod, so OpenLock can't put its old file back. Remove or move the other mod, then undo again.");
 				}
 				File.Copy(text2, text3);
 				state2.Mods[key] = installed;

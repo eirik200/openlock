@@ -13,6 +13,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 CIT="$SCRATCH/Deadlock/game/citadel"
 mkdir -p "$CIT/addons" "$SCRATCH/data"
 for f in "$GAME"/game/citadel/pak01_*.vpk; do ln -s "$f" "$CIT/$(basename "$f")"; done
+ln -s "$GAME/game/citadel/resource" "$CIT/resource"   # hero names for the preview picker
 # Start with mods switched off, so the test also covers patching gameinfo.gi.
 grep -v -E '^[[:space:]]*Game[[:space:]]+citadel/addons[[:space:]]*$' "$GAME/game/citadel/gameinfo.gi" > "$CIT/gameinfo.gi"
 echo "$SCRATCH/Deadlock" > "$SCRATCH/data/gamedir.txt"

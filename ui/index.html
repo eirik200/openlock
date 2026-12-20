@@ -4,52 +4,83 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenLock</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23181A18'/%3E%3Crect x='7' y='14' width='18' height='12' rx='2' fill='%23BD3418'/%3E%3Cpath d='M11 14v-3a5 5 0 0 1 10 0v3' fill='none' stroke='%23F1EDE3' stroke-width='2.5' stroke-linecap='square'/%3E%3Ccircle cx='16' cy='20' r='2' fill='%23F1EDE3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-        <rect x="7" y="14" width="18" height="13" rx="3"/>
-        <path d="M11 14v-3a5 5 0 0 1 9.6-2" fill="none" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="16" cy="20.5" r="2"/>
-      </svg>
-      <div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="20" height="20" fill="none">
+            <rect x="5" y="12" width="18" height="12" rx="2" fill="currentColor"/>
+            <path d="M9 12V8.5a5 5 0 0 1 10 0V12" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+            <circle cx="14" cy="18" r="2.2" fill="#F2EEE4"/>
+            <path d="M2 14h2M24 14h2" stroke="#BD3418" stroke-width="1.8"/>
+          </svg>
+        </div>
         <h1>OpenLock</h1>
-        <p class="tag">Free, open-source mod picker for Deadlock</p>
+        <nav class="top-nav" id="indexLinks" aria-label="Sections"></nav>
+      </div>
+      <div class="top-right">
+        <div class="top-ledger" id="ledger" aria-live="polite"></div>
+        <div class="game" id="game" aria-live="polite"></div>
       </div>
     </div>
-    <div class="game" id="game" aria-live="polite"></div>
   </header>
 
-  <main id="groups"></main>
+  <div class="sheet">
+    <div class="alert-band" id="alertBand" hidden aria-live="polite"></div>
+    <main id="groups"></main>
+  </div>
 
-  <footer class="bar">
-    <div class="bar-status" id="pendingText" aria-live="polite">No pending changes</div>
-    <div class="bar-actions">
-      <button class="ghost" id="btnUndo" disabled>Undo last change</button>
-      <button class="ghost" id="btnRemoveAll">Remove all</button>
-      <button class="ghost" id="btnAddons">Open addons folder</button>
-      <button class="primary" id="btnApply" disabled>Apply</button>
+  <footer class="dock" id="dock">
+    <div class="dock-left">
+      <div class="pending-chip" id="pendingStamp" aria-hidden="true">
+        <span class="stamp-num" id="pendingCount">0</span>
+      </div>
+      <div class="dock-status">
+        <div class="dock-headline" id="pendingText" aria-live="polite">Everything is applied</div>
+        <div class="dock-sub" id="pendingSub">No queued writes to Deadlock</div>
+      </div>
+    </div>
+    <div class="dock-actions">
+      <button class="secondary" id="btnUndo" disabled>
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h7a3.5 3.5 0 1 1 0 7H6.5M3 6l2.5-2.5M3 6l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>
+        <span>Undo last change</span>
+      </button>
+      <button class="secondary" id="btnRemoveAll">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5M6.8 7v4M9.2 7v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+        <span>Remove all</span>
+      </button>
+      <button class="secondary" id="btnAddons">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h4l1.5 1.5h5.5V12.5h-11z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter"/></svg>
+        <span>Open addons folder</span>
+      </button>
+      <button class="apply-btn" id="btnApply" disabled>Apply</button>
     </div>
   </footer>
 
   <dialog id="review" aria-labelledby="reviewTitle">
-    <h2 id="reviewTitle">Apply changes</h2>
-    <p class="muted">OpenLock will make these changes in your Deadlock folder. Other mods stay untouched.</p>
+    <div class="dialog-head">
+      <h2 id="reviewTitle">Apply changes</h2>
+    </div>
+    <p class="dialog-desc">OpenLock will make these changes in your Deadlock folder. Other mods stay untouched.</p>
     <ul id="reviewList" class="steps"></ul>
     <div class="dialog-actions">
-      <button class="ghost" id="reviewCancel">Cancel</button>
-      <button class="primary" id="reviewOk">Apply</button>
+      <button class="secondary ghost" id="reviewCancel">Cancel</button>
+      <button class="apply-btn dialog-ok" id="reviewOk">Apply</button>
     </div>
   </dialog>
 
   <dialog id="confirm" aria-labelledby="confirmTitle">
-    <h2 id="confirmTitle"></h2>
-    <p class="muted" id="confirmText"></p>
+    <div class="dialog-head">
+      <h2 id="confirmTitle"></h2>
+    </div>
+    <p class="dialog-desc" id="confirmText"></p>
     <div class="dialog-actions">
-      <button class="ghost" id="confirmCancel">Cancel</button>
-      <button class="primary" id="confirmOk">OK</button>
+      <button class="secondary ghost" id="confirmCancel">Cancel</button>
+      <button class="apply-btn dialog-ok" id="confirmOk">OK</button>
     </div>
   </dialog>
 
@@ -62,6 +93,8 @@
 
   <div class="toast" id="toast" role="alert" hidden></div>
 
+  <script src="vendor/three.js"></script>
+  <script src="preview3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

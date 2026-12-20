@@ -23,7 +23,7 @@ public static class Synth
 		new Voice("laser", "Laser", "Falling arcade zap", () => Make(0.18, (double t) => 0.5 * (double)Math.Sign(Math.Sin(Math.PI * 2.0 * Sweep(t, 1800.0, 200.0, 0.18))) * Math.Exp((0.0 - t) * 8.0))),
 		new Voice("wood", "Wood block", "Hollow knock", () => Make(0.15, (double t) => Partial(t, 700.0, 45.0) + 0.5 * Partial(t, 1650.0, 70.0) + 0.3 * Noise(t) * Math.Exp((0.0 - t) * 300.0))),
 		new Voice("thud", "Thud", "Soft low punch", () => Make(0.28, (double t) => Math.Sin(Math.PI * 2.0 * Sweep(t, 150.0, 55.0, 0.25)) * Math.Exp((0.0 - t) * 14.0))),
-		new Voice("chime", "Chime", "Rising three-note chime", () => Make(0.75, (double t) => Note(t, 0.0, 1047.0) + Note(t, 0.08, 1319.0) + Note(t, 0.16, 1568.0))),
+		new Voice("chime", "Chime", "Three rising notes", () => Make(0.75, (double t) => Note(t, 0.0, 1047.0) + Note(t, 0.08, 1319.0) + Note(t, 0.16, 1568.0))),
 		new Voice("zap", "Zap", "Electric buzz", () => Make(0.2, (double t) => 0.6 * Noise(t) * Math.Sin(Math.PI * 2.0 * Sweep(t, 90.0, 40.0, 0.2)) * Math.Exp((0.0 - t) * 12.0))),
 		new Voice("drop", "Drop", "Water drop", () => Make(0.18, (double t) => Math.Sin(Math.PI * 2.0 * Sweep(t, 420.0, 1700.0, 0.05)) * Math.Exp((0.0 - t) * 26.0)))
 	};

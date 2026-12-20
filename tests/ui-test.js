@@ -38,6 +38,14 @@
     check(st.found && Object.keys(st.installed).length === 0, 'starts with a found game and nothing installed');
     check(!st.addonsEnabled, 'scratch gameinfo.gi starts with mods switched off');
 
+    // The hero preview is the real model, exported from the (scratch copy of the) game files.
+    const well = () => document.querySelector('[data-preview=hero_color]');
+    await until(() => well() && !well().classList.contains('loading') && document.querySelector('#hero-preview option'), 'the hero preview to load', 60000);
+    const note = well() && well().querySelector('.stage-note');
+    check(!!well() && !!well().querySelector('canvas') && (!note || note.hidden),
+      'hero preview shows ' + ($('#hero-preview')?.selectedOptions[0]?.textContent || 'nothing') + (note && !note.hidden ? ' (note: ' + note.textContent + ')' : ''));
+    check($('#hero-preview').options.length >= 20, `hero picker lists ${$('#hero-preview').options.length} heroes`);
+
     await flip('hero_color', true);
     await flip('hit_sounds', true);
     check(!$('#btnApply').disabled, 'Apply is enabled after switching two mods on');

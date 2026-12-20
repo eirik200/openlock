@@ -19,7 +19,7 @@ const browserPath = arg('--browser', '/usr/bin/chromium');
 fs.mkdirSync(out, { recursive: true });
 
 const { server, url } = await startServer({ uiDir });
-const browser = await chromium.launch({ executablePath: browserPath, args: ['--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ executablePath: browserPath, args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const report = [];
 const shots = [];
 
@@ -30,7 +30,10 @@ async function open(query, size = { width: 1180, height: 860 }) {
   await page.goto(url + '?' + query);
   await page.waitForSelector('[data-role=switch], [data-role=pick-game]', { timeout: 8000 })
     .catch(() => report.push(`[${query}] UI never showed a mod switch or the pick-game button`));
-  await page.waitForTimeout(400);
+  // Give the 3D hero preview time to load (it shows a note while loading or when it can't).
+  await page.waitForFunction(() => { const w = document.querySelector('[data-preview=hero_color]'); return !w || !w.classList.contains('loading'); }, null, { timeout: 30000 })
+    .catch(() => report.push(`[${query}] hero preview still loading after 30 s`));
+  await page.waitForTimeout(600);
   return page;
 }
 
@@ -38,6 +41,7 @@ async function shot(page, name, opts = {}) {
   const file = path.join(out, name + '.png');
   await page.screenshot({ path: file, ...opts });
   shots.push({ name, file });
+  await page.close(); // the 3D previews keep drawing, so idle tabs would slow the next ones down
 }
 
 async function toggle(page, modId) {

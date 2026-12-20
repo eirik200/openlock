@@ -50,6 +50,7 @@ internal static class SelfTest
 			{
 			});
 			Generated(ctx, scratch);
+			PreviewFiles(gameDir, Path.Combine(scratch, "cache"));
 			if (flag)
 			{
 				await Downloads(ctx);
@@ -146,8 +147,9 @@ internal static class SelfTest
 		Console.WriteLine("Generated mods");
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		Formats.Rgba rgba = new Formats.Rgba(0, 229, byte.MaxValue);
-		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba));
-		Check(dictionary.Count > 300, $"hero color: {dictionary.Count} textures in {stopwatch.ElapsedMilliseconds} ms");
+		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba, "off"));
+		Check(dictionary.Count > 300 && dictionary.Keys.All((string k) => k.EndsWith(".vtex_c")), $"hero color without glow: {dictionary.Count} textures, no materials, in {stopwatch.ElapsedMilliseconds} ms");
+		HeroGlow(ctx, rgba, dictionary.Count);
 		KeyValuePair<string, byte[]> keyValuePair = dictionary.First();
 		(byte, byte, byte) tuple = Pixel(keyValuePair.Value);
 		Check(Near(tuple, rgba), $"hero texture decodes to {tuple} (want {rgba.Hex}) - {keyValuePair.Key}");
@@ -203,6 +205,44 @@ internal static class SelfTest
 			byte[] array2 = await Mods.Build(id, Mods.Normalize(def, null), ctx);
 			Check(Files(array2).Count > 0, $"{id}: {Files(array2).Count} files, {array2.Length} bytes");
 		}
+	}
+
+	private static void HeroGlow(BuildContext ctx, Formats.Rgba rgba, int textures)
+	{
+		Dictionary<string, byte[]> files = Files(Mods.HeroColor(ctx, rgba, "strong"));
+		List<string> materials = files.Keys.Where((string k) => k.EndsWith(".vmat_c")).ToList();
+		Check(materials.Count > 100 && files.Count == textures + materials.Count, $"hero color with glow: {textures} textures + {materials.Count} materials");
+		int good = 0;
+		foreach (string m in materials)
+		{
+			using Resource resource = Formats.Load(files[m], m);
+			if (resource.DataBlock is Material mat && mat.IntParams.TryGetValue("F_SELF_ILLUM", out long on) && on == 1
+				&& mat.FloatParams.TryGetValue("g_flSelfIllumScale1", out float scale) && Math.Abs(scale - Mods.GlowScale("strong")) < 0.001
+				&& mat.TextureParams.ContainsKey("g_tColor"))
+			{
+				good++;
+			}
+		}
+		Check(good == materials.Count, $"{good} of {materials.Count} glowing materials read back with self-illumination on at {Mods.GlowScale("strong")}");
+		string sample = materials.FirstOrDefault((string m) => m.Contains("abrams_coat")) ?? materials[0];
+		using Resource before = Formats.Load(ctx.Read(sample), sample);
+		using Resource after = Formats.Load(files[sample], sample);
+		Material a = (Material)before.DataBlock;
+		Material b = (Material)after.DataBlock;
+		Check(a.ShaderName == b.ShaderName && a.TextureParams.Count == b.TextureParams.Count && a.IntParams.Where((KeyValuePair<string, long> kv) => kv.Key != "F_SELF_ILLUM").All((KeyValuePair<string, long> kv) => b.IntParams.TryGetValue(kv.Key, out long v) && v == kv.Value),
+			"the rest of " + Path.GetFileName(sample) + " is unchanged");
+	}
+
+	private static void PreviewFiles(string gameDir, string cacheDir)
+	{
+		List<Previews.Hero> heroes = Previews.Heroes(gameDir).ToList();
+		Check(heroes.Count >= 20 && heroes.Any((Previews.Hero h) => h.Id == "hero_atlas" && h.Name == "Abrams"), $"hero list has {heroes.Count} heroes, Abrams among them");
+		Previews.HeroModel model = Previews.ExportHero(gameDir, cacheDir, "hero_atlas");
+		string? glb = Previews.ServedFile(cacheDir, model.Url);
+		Check(glb != null && new FileInfo(glb).Length > 100000, "Abrams exported as glTF (" + (glb == null ? "missing" : new FileInfo(glb).Length / 1000 + " KB") + ")");
+		Check(model.Animated, "Abrams has an idle pose");
+		Check(model.Tint.Length > 0, $"{model.Tint.Length} Abrams materials marked for the hero color");
+		Check(Previews.ServedFile(cacheDir, "previews/../state.json") == null, "preview files can't reach outside their folder");
 	}
 
 	private static async Task InstallerFlow(string realGame, string scratch, HttpClient http)

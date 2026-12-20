@@ -14,6 +14,27 @@
           "default": "#00E5FF",
           "choices": null,
           "showIf": null
+        },
+        {
+          "key": "glow",
+          "label": "Glow",
+          "kind": "choice",
+          "default": "soft",
+          "choices": [
+            {
+              "id": "off",
+              "label": "None, lit by the map"
+            },
+            {
+              "id": "soft",
+              "label": "Soft"
+            },
+            {
+              "id": "strong",
+              "label": "Strong"
+            }
+          ],
+          "showIf": null
         }
       ],
       "credit": null,
@@ -60,7 +81,7 @@
       "id": "health_bars",
       "title": "Health bars",
       "group": "Colors",
-      "blurb": "Your colors for ally and enemy health bars over heads.",
+      "blurb": "Your colors for ally and enemy health bars above their heads.",
       "source": "generated",
       "options": [
         {
@@ -165,7 +186,7 @@
             },
             {
               "id": "all",
-              "label": "Scope \u002B circle \u002B louder charge sound"
+              "label": "Scope \u002B charge circle \u002B louder charge sound"
             }
           ],
           "showIf": null
@@ -379,7 +400,7 @@
     {
       "id": "chime",
       "name": "Chime",
-      "description": "Rising three-note chime",
+      "description": "Three rising notes",
       "seconds": 0.75
     },
     {

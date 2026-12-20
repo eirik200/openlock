@@ -7,3 +7,4 @@ dist/
 .design/
 node_modules/
 shots/
+tools/preview/cache/

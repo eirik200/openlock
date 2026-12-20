@@ -48,6 +48,8 @@ internal sealed class AppWindow
 
 	private static string GameDirPath => Path.Combine(Program.DataDir, "gamedir.txt");
 
+	private static string CacheDir => Path.Combine(Program.DataDir, "cache");
+
 	public AppWindow()
 	{
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLock/" + Program.Version);
@@ -87,6 +89,11 @@ internal sealed class AppWindow
 			path = "ui/index.html";
 		}
 		contentType = Mime(path);
+		if (path.StartsWith("ui/" + Previews.UrlPrefix, StringComparison.Ordinal))
+		{
+			string? file = Previews.ServedFile(CacheDir, path.Substring(3));
+			return file != null ? File.OpenRead(file) : null;
+		}
 		if (UiTestScript != null)
 		{
 			if (path == "ui/__uitest.js")
@@ -112,6 +119,7 @@ internal sealed class AppWindow
 			".js" => "text/javascript; charset=utf-8",
 			".svg" => "image/svg+xml",
 			".png" => "image/png",
+			".glb" => "model/gltf-binary",
 			".woff2" => "font/woff2",
 			_ => "application/octet-stream",
 		};
@@ -197,6 +205,8 @@ internal sealed class AppWindow
 					return Task.CompletedTask;
 				}),
 				"openAddons" => OpenAddons(),
+				"heroes" => Previews.Heroes(NeedGameDir()),
+				"heroModel" => Previews.ExportHero(NeedGameDir(), CacheDir, msg["hero"]?.GetValue<string>() ?? ""),
 				"openUrl" => Do(() => OpenExternal(msg["url"]?.GetValue<string>() ?? "")),
 				"testDone" when UiTestScript != null => Do(() =>
 				{
@@ -231,6 +241,11 @@ internal sealed class AppWindow
 		return null;
 	}
 
+	private string NeedGameDir()
+	{
+		return gameDir ?? throw new InvalidOperationException("Deadlock wasn't found. Use \"Find Deadlock\" to pick its folder.");
+	}
+
 	private Installer Need()
 	{
 		if (gameDir == null)
@@ -244,7 +259,7 @@ internal sealed class AppWindow
 	{
 		if (Interlocked.Exchange(ref busy, 1) == 1)
 		{
-			throw new InvalidOperationException("Still working on the last change.");
+			throw new InvalidOperationException("Still working on the last change. Wait for it to finish, then try again.");
 		}
 		try
 		{
@@ -307,7 +322,7 @@ internal sealed class AppWindow
 		}
 		if (!Game.IsGameDir(dir))
 		{
-			throw new InvalidOperationException("That folder doesn't contain Deadlock (game/citadel/gameinfo.gi is missing).");
+			throw new InvalidOperationException("That folder doesn't contain Deadlock: game/citadel/gameinfo.gi is missing. Pick the Deadlock folder in your Steam library (steamapps/common/Deadlock).");
 		}
 		gameDir = dir;
 		Directory.CreateDirectory(Program.DataDir);
@@ -317,7 +332,7 @@ internal sealed class AppWindow
 
 	private object? OpenAddons()
 	{
-		string dir = Game.Addons(gameDir ?? throw new InvalidOperationException("Deadlock wasn't found."));
+		string dir = Game.Addons(gameDir ?? throw new InvalidOperationException("Deadlock wasn't found. Use \"Find Deadlock\" to pick its folder."));
 		Directory.CreateDirectory(dir);
 		OpenWithShell(dir);
 		return null;
