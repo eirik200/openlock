@@ -32,6 +32,21 @@ jobs:
         with:
           name: OpenLock-${{ matrix.rid }}
           path: dist/
+      # Linux players get one tar.gz: the app, install.sh (adds it to the app menu) and its icon.
+      # Installing it into a throwaway home folder checks the package on every build.
+      - name: Package Linux
+        if: matrix.rid == 'linux-x64'
+        run: |
+          packaging/linux/make-package.sh dist/OpenLock assets/icon-256.png package
+          tar -xzf package/OpenLock-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          HOME="$RUNNER_TEMP/home" "$RUNNER_TEMP/OpenLock-linux-x64/install.sh"
+          test -x "$RUNNER_TEMP/home/.local/opt/OpenLock/OpenLock"
+          grep -q '^Exec=' "$RUNNER_TEMP/home/.local/share/applications/openlock.desktop"
+      - uses: actions/upload-artifact@v7
+        if: matrix.rid == 'linux-x64'
+        with:
+          name: OpenLock-linux-x64-package
+          path: package/OpenLock-linux-x64.tar.gz
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -41,11 +56,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
-      - name: Package
+      - name: Collect release files
         run: |
           mv OpenLock-win-x64/OpenLock.exe OpenLock.exe
-          chmod +x OpenLock-linux-x64/OpenLock
-          tar -C OpenLock-linux-x64 -czf OpenLock-linux-x64.tar.gz OpenLock
+          mv OpenLock-linux-x64-package/OpenLock-linux-x64.tar.gz OpenLock-linux-x64.tar.gz
       - uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
