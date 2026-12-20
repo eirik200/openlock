@@ -81,6 +81,8 @@ window.Preview3D = (() => {
   function dispose(root) {
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
+      // A skinned mesh's skeleton owns a bone texture on the GPU that geometry and material disposal don't free.
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
       for (const m of [].concat(o.material || [])) {
         for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
         m.dispose();
