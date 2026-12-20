@@ -32,6 +32,8 @@ mkdir -p "$SCRATCH/home-empty" "$SCRATCH/data-empty"
 if command -v bwrap >/dev/null 2>&1; then
   hide=""
   for d in /run/media /media /mnt; do [ -d "$d" ] && hide="$hide --tmpfs $d"; done
+  # The app itself may live on one of those drives: keep its own folder visible.
+  hide="$hide --ro-bind $ROOT $ROOT"
   # shellcheck disable=SC2086
   env -u XDG_DATA_HOME HOME="$SCRATCH/home-empty" OPENLOCK_DATA="$SCRATCH/data-empty" OPENLOCK_UITEST="$ROOT/tests/ui-test-firstrun.js" \
     bwrap --dev-bind / / $hide dotnet "$DLL" || status=$?
