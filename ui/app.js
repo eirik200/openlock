@@ -1029,3 +1029,69 @@ window.addEventListener('resize', () => {
   loadPreviews();
   if (status.notice) toast(status.notice, 'error');
 })().catch((e) => toast(e.message, 'error'));
+
+// ------------------------------------------------------------------ theme toggle (System / Light / Dark)
+
+function initThemeToggle() {
+  const btn = $('#btnTheme');
+  if (!btn) return;
+  const KEY = 'openlock.theme';
+  const ORDER = ['system', 'light', 'dark'];
+  const META = {
+    system: {
+      label: 'Theme: System (click for Light)',
+      icon: () => [
+        svgEl('circle', { cx: 8, cy: 8, r: 5.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
+        svgEl('path', { d: 'M8 2.5a5.5 5.5 0 0 0 0 11z', fill: 'currentColor' }),
+      ],
+    },
+    light: {
+      label: 'Theme: Light (click for Dark)',
+      icon: () => [
+        svgEl('circle', { cx: 8, cy: 8, r: 3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
+        svgEl('path', {
+          d: 'M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3',
+          fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'square',
+        }),
+      ],
+    },
+    dark: {
+      label: 'Theme: Dark (click for System)',
+      icon: () => [
+        svgEl('path', {
+          d: 'M13 9.8A5.5 5.5 0 0 1 6.2 3a5.5 5.5 0 1 0 6.8 6.8z',
+          fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linejoin': 'round',
+        }),
+      ],
+    },
+  };
+
+  let current = 'system';
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'light' || saved === 'dark') current = saved;
+  } catch {}
+
+  const applyTheme = (mode) => {
+    current = mode;
+    if (mode === 'light' || mode === 'dark') document.documentElement.setAttribute('data-theme', mode);
+    else document.documentElement.removeAttribute('data-theme');
+    try {
+      if (mode === 'system') localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, mode);
+    } catch {}
+    const m = META[mode];
+    btn.title = m.label;
+    btn.setAttribute('aria-label', m.label);
+    const svg = btn.querySelector('svg');
+    if (svg) svg.replaceChildren(...m.icon());
+  };
+
+  applyTheme(current);
+  btn.addEventListener('click', () => {
+    const next = ORDER[(ORDER.indexOf(current) + 1) % ORDER.length];
+    applyTheme(next);
+  });
+}
+
+initThemeToggle();
