@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Photino.NET;
+
+namespace OpenLock;
+
+/// <summary>
+/// The app window: a Photino web view (WebView2 on Windows, WebKitGTK on Linux) that shows the
+/// embedded ui/ page and answers its messages. Every message is handled off the UI thread;
+/// Photino marshals SendWebMessage and the folder dialog back onto it.
+/// </summary>
+internal sealed class AppWindow
+{
+	private const string Scheme = "app";
+
+	private const string Origin = "app://localhost/";
+
+	private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+	private readonly PhotinoWindow window;
+
+	private readonly HttpClient http = new HttpClient
+	{
+		Timeout = TimeSpan.FromMinutes(30L)
+	};
+
+	private readonly Dictionary<string, string> sounds = Synth.All.ToDictionary((Synth.Voice v) => v.Id, (Synth.Voice v) => Convert.ToBase64String(Synth.Wav(v.Render())));
+
+	private string? gameDir;
+
+	private int busy;
+
+	/// <summary>Test mode: OPENLOCK_UITEST names a script that is loaded into the page to click through it.</summary>
+	private static readonly string? UiTestScript = Environment.GetEnvironmentVariable("OPENLOCK_UITEST");
+
+	public int ExitCode { get; private set; }
+
+	private static string SettingsPath => Path.Combine(Program.DataDir, "settings.json");
+
+	private static string GameDirPath => Path.Combine(Program.DataDir, "gamedir.txt");
+
+	public AppWindow()
+	{
+		http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLock/" + Program.Version);
+		gameDir = File.Exists(GameDirPath) && Game.IsGameDir(File.ReadAllText(GameDirPath).Trim()) ? File.ReadAllText(GameDirPath).Trim() : Game.Find();
+		Directory.CreateDirectory(Program.DataDir);
+		window = new PhotinoWindow()
+			.SetLogVerbosity(Environment.GetEnvironmentVariable("OPENLOCK_DEVTOOLS") == "1" ? 2 : 0)
+			.SetTitle("OpenLock")
+			.SetUseOsDefaultSize(false)
+			.SetSize(1180, 860)
+			.SetMinSize(900, 640)
+			.Center()
+			.SetResizable(true)
+			.SetContextMenuEnabled(false)
+			.SetDevToolsEnabled(Debugger.IsAttached || Environment.GetEnvironmentVariable("OPENLOCK_DEVTOOLS") == "1")
+			.SetTemporaryFilesPath(Path.Combine(Program.DataDir, "WebView2"))
+			.RegisterCustomSchemeHandler(Scheme, Serve)
+			.RegisterWebMessageReceivedHandler((object? _, string raw) => Task.Run(() => OnMessage(raw)))
+			.Load(new Uri(Origin + "index.html"));
+	}
+
+	public void Run()
+	{
+		window.WaitForClose();
+	}
+
+	// Embedded ui/ files by their path with forward slashes (MSBuild writes backslashes for subfolders on Windows).
+	private static readonly Dictionary<string, string> UiFiles = Assembly.GetExecutingAssembly().GetManifestResourceNames()
+		.Where((string n) => n.StartsWith("ui/", StringComparison.Ordinal))
+		.ToDictionary((string n) => n.Replace('\\', '/'), (string n) => n);
+
+	private static Stream? Serve(object sender, string scheme, string url, out string contentType)
+	{
+		string path = "ui/" + Uri.UnescapeDataString(new Uri(url).AbsolutePath.TrimStart('/'));
+		if (path == "ui/")
+		{
+			path = "ui/index.html";
+		}
+		contentType = Mime(path);
+		if (UiTestScript != null)
+		{
+			if (path == "ui/__uitest.js")
+			{
+				return File.OpenRead(UiTestScript);
+			}
+			if (path == "ui/index.html")
+			{
+				using StreamReader reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(UiFiles[path])!);
+				string html = reader.ReadToEnd().Replace("</body>", "<script src=\"__uitest.js\"></script>\n</body>");
+				return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html));
+			}
+		}
+		return UiFiles.TryGetValue(path, out string? name) ? Assembly.GetExecutingAssembly().GetManifestResourceStream(name) : null;
+	}
+
+	private static string Mime(string name)
+	{
+		return Path.GetExtension(name) switch
+		{
+			".html" => "text/html; charset=utf-8",
+			".css" => "text/css; charset=utf-8",
+			".js" => "text/javascript; charset=utf-8",
+			".svg" => "image/svg+xml",
+			".png" => "image/png",
+			".woff2" => "font/woff2",
+			_ => "application/octet-stream",
+		};
+	}
+
+	/// <summary>Opens a folder in the file manager or an https link in the browser.</summary>
+	private static void OpenWithShell(string target)
+	{
+		ProcessStartInfo info;
+		if (OperatingSystem.IsWindows())
+		{
+			info = new ProcessStartInfo(target) { UseShellExecute = true };
+		}
+		else
+		{
+			info = new ProcessStartInfo(OperatingSystem.IsMacOS() ? "open" : "xdg-open") { UseShellExecute = false };
+			info.ArgumentList.Add(target);
+		}
+		Process.Start(info)?.Dispose();
+	}
+
+	private static void OpenExternal(string url)
+	{
+		if (Uri.TryCreate(url, UriKind.Absolute, out Uri? result) && result.Scheme == "https")
+		{
+			OpenWithShell(result.ToString());
+		}
+	}
+
+	private void Send(object msg)
+	{
+		window.SendWebMessage(JsonSerializer.Serialize(msg, Json));
+	}
+
+	private void Progress(string text)
+	{
+		Send(new
+		{
+			@event = "progress",
+			text = text
+		});
+	}
+
+	private async Task OnMessage(string json)
+	{
+		int id = 0;
+		try
+		{
+			JsonNode msg = JsonNode.Parse(json) ?? throw new ArgumentException("empty message");
+			id = msg["id"]?.GetValue<int>() ?? 0;
+			string cmd = msg["cmd"]?.GetValue<string>() ?? "";
+			object? result = cmd switch
+			{
+				"init" => new
+				{
+					catalog = Mods.Catalog,
+					sounds = Synth.All.Select((Synth.Voice v) => new
+					{
+						Id = v.Id,
+						Name = v.Name,
+						Description = v.Description,
+						wav = sounds[v.Id]
+					}),
+					settings = LoadSettings(),
+					status = Status()
+				},
+				"status" => Status(),
+				"pickGame" => PickGame(),
+				"plan" => Need().Plan(Wanted(msg)),
+				"apply" => await Run(async (Installer inst) =>
+				{
+					SaveSettings(msg["config"]);
+					await inst.Apply(Wanted(msg), http, Progress);
+				}),
+				"removeAll" => await Run((Installer inst) =>
+				{
+					inst.RemoveAll(Progress);
+					return Task.CompletedTask;
+				}),
+				"undo" => await Run((Installer inst) =>
+				{
+					inst.Undo(Progress);
+					return Task.CompletedTask;
+				}),
+				"openAddons" => OpenAddons(),
+				"openUrl" => Do(() => OpenExternal(msg["url"]?.GetValue<string>() ?? "")),
+				"testDone" when UiTestScript != null => Do(() =>
+				{
+					Console.WriteLine(msg["log"]?.GetValue<string>());
+					ExitCode = msg["failures"]?.GetValue<int>() == 0 ? 0 : 1;
+					// Close after this reply has gone out.
+					Task.Delay(300).ContinueWith((Task _) => window.Close());
+				}),
+				_ => throw new ArgumentException("unknown command " + cmd),
+			};
+			Send(new
+			{
+				id = id,
+				ok = true,
+				result = result
+			});
+		}
+		catch (Exception ex)
+		{
+			Send(new
+			{
+				id = id,
+				ok = false,
+				error = ex.Message
+			});
+		}
+	}
+
+	private static object? Do(Action a)
+	{
+		a();
+		return null;
+	}
+
+	private Installer Need()
+	{
+		if (gameDir == null)
+		{
+			throw new InvalidOperationException("Deadlock wasn't found. Use \"Find Deadlock\" to pick its folder.");
+		}
+		return new Installer(gameDir, Program.DataDir);
+	}
+
+	private async Task<object> Run(Func<Installer, Task> work)
+	{
+		if (Interlocked.Exchange(ref busy, 1) == 1)
+		{
+			throw new InvalidOperationException("Still working on the last change.");
+		}
+		try
+		{
+			await work(Need());
+		}
+		finally
+		{
+			Volatile.Write(ref busy, 0);
+		}
+		return Status();
+	}
+
+	private static Dictionary<string, Wanted> Wanted(JsonNode msg)
+	{
+		return msg["config"].Deserialize<Dictionary<string, Wanted>>(Json) ?? new Dictionary<string, Wanted>();
+	}
+
+	private object Status()
+	{
+		if (gameDir == null)
+		{
+			return new
+			{
+				found = false
+			};
+		}
+		Installer installer = new Installer(gameDir, Program.DataDir);
+		State state = installer.Load();
+		string build = Game.BuildId(gameDir);
+		return new
+		{
+			found = true,
+			gameDir = gameDir,
+			addonsEnabled = installer.AddonsEnabled(),
+			installed = state.Mods.ToDictionary((KeyValuePair<string, Installed> kv) => kv.Key, (KeyValuePair<string, Installed> kv) => new
+			{
+				File = kv.Value.File,
+				Options = kv.Value.Options,
+				outdated = !kv.Value.Key.StartsWith(build + "|")
+			}),
+			undo = installer.LastChange()
+		};
+	}
+
+	private object PickGame()
+	{
+		string? picked = window.ShowOpenFolder("Pick the Deadlock folder (the one that contains \"game\")")?.FirstOrDefault();
+		if (string.IsNullOrEmpty(picked))
+		{
+			return Status();
+		}
+		string dir = picked;
+		for (DirectoryInfo? d = new DirectoryInfo(picked); d != null; d = d.Parent)
+		{
+			if (Game.IsGameDir(d.FullName))
+			{
+				dir = d.FullName;
+				break;
+			}
+		}
+		if (!Game.IsGameDir(dir))
+		{
+			throw new InvalidOperationException("That folder doesn't contain Deadlock (game/citadel/gameinfo.gi is missing).");
+		}
+		gameDir = dir;
+		Directory.CreateDirectory(Program.DataDir);
+		File.WriteAllText(GameDirPath, dir);
+		return Status();
+	}
+
+	private object? OpenAddons()
+	{
+		string dir = Game.Addons(gameDir ?? throw new InvalidOperationException("Deadlock wasn't found."));
+		Directory.CreateDirectory(dir);
+		OpenWithShell(dir);
+		return null;
+	}
+
+	private static JsonNode? LoadSettings()
+	{
+		if (!File.Exists(SettingsPath))
+		{
+			return null;
+		}
+		return JsonNode.Parse(File.ReadAllText(SettingsPath));
+	}
+
+	private static void SaveSettings(JsonNode? config)
+	{
+		if (config == null)
+		{
+			return;
+		}
+		Directory.CreateDirectory(Program.DataDir);
+		File.WriteAllText(SettingsPath, config.ToJsonString());
+	}
+}

@@ -1,0 +1,80 @@
+// Clicks through the real OpenLock window. Loaded only when OPENLOCK_UITEST points at this file;
+// run it with tests/run-ui-test.sh, which sets up a scratch game folder first.
+// Uses the same hooks as tools/preview/shoot.mjs, plus the page's own call() and status.
+'use strict';
+
+(async () => {
+  const log = [];
+  let failures = 0;
+  const check = (ok, what) => { log.push(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures++; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (s) => document.querySelector(s);
+  async function until(test, what, ms = 120000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if (test()) return true; await sleep(100); }
+    check(false, 'timed out waiting for ' + what);
+    return false;
+  }
+  const visible = (el) => !!el && !el.hidden && getComputedStyle(el).display !== 'none';
+  const idle = () => !visible($('#busy'));
+  const sw = (id) => $(`#card-${id} [data-role=switch]`);
+  async function flip(id, on) {
+    const el = sw(id);
+    if (!el) { check(false, `switch for ${id} exists`); return; }
+    if (el.checked !== on) el.click();
+    await sleep(100);
+  }
+  async function confirmIn(dialogSel, okSel) {
+    await until(() => $(dialogSel)?.open, dialogSel + ' to open', 5000);
+    $(okSel).click();
+    await sleep(200);
+    await until(idle, 'the busy overlay to close');
+  }
+
+  try {
+    log.push('UI test (real window, scratch game folder)');
+    await until(() => sw('hero_color'), 'the mod cards');
+    let st = await call('status');
+    check(st.found && Object.keys(st.installed).length === 0, 'starts with a found game and nothing installed');
+    check(!st.addonsEnabled, 'scratch gameinfo.gi starts with mods switched off');
+
+    await flip('hero_color', true);
+    await flip('hit_sounds', true);
+    check(!$('#btnApply').disabled, 'Apply is enabled after switching two mods on');
+    $('#btnApply').click();
+    await until(() => $('#review')?.open, 'the review dialog', 5000);
+    const steps = [...$('#review').querySelectorAll('li')].map((li) => li.textContent.trim());
+    check(steps.length === 3, `review lists 3 steps: ${steps.join(' | ')}`);
+    $('#reviewOk').click();
+    await sleep(200);
+    await until(idle, 'Apply to finish');
+    st = await call('status');
+    check(st.addonsEnabled, 'gameinfo.gi switched on');
+    check(!!st.installed.hero_color && !!st.installed.hit_sounds, 'hero color and hit sounds installed: ' + Object.values(st.installed).map((m) => m.file).join(', '));
+    check($('#btnApply').disabled, 'Apply is disabled again when everything is applied');
+
+    $('#btnUndo').click();
+    await confirmIn('#confirm', '#confirmOk');
+    st = await call('status');
+    check(Object.keys(st.installed).length === 0, 'Undo took both mods out again');
+    check(!sw('hero_color').checked, 'the hero color switch shows off after Undo');
+
+    await flip('soul_orbs', true);
+    $('#btnApply').click();
+    await until(() => $('#review')?.open, 'the review dialog', 5000);
+    $('#reviewOk').click();
+    await sleep(200);
+    await until(idle, 'Apply to finish');
+    st = await call('status');
+    check(!!st.installed.soul_orbs, 'soul orbs installed');
+
+    $('#btnRemoveAll').click();
+    await confirmIn('#confirm', '#confirmOk');
+    st = await call('status');
+    check(Object.keys(st.installed).length === 0, 'Remove all left nothing installed');
+  } catch (e) {
+    check(false, 'crashed: ' + e.message);
+  }
+  log.push(failures ? `${failures} FAILED` : 'ALL PASSED');
+  await call('testDone', { failures, log: log.join('\n') });
+})();

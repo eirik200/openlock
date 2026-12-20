@@ -12,31 +12,61 @@ public static class Game
 
 	private static readonly Regex CitadelLine = new Regex("^([ \\t]*)Game[ \\t]+citadel[ \\t]*\\r?$", RegexOptions.Multiline);
 
+	/// <summary>Finds Deadlock in the Steam libraries, or returns null.</summary>
 	public static string? Find()
 	{
-		string text = Registry.GetValue("HKEY_CURRENT_USER\\Software\\Valve\\Steam", "SteamPath", null) as string;
-		if (string.IsNullOrEmpty(text))
+		List<string> libraries = new List<string>();
+		foreach (string steam in SteamRoots())
 		{
-			return null;
-		}
-		List<string> list = new List<string> { text };
-		string path = Path.Combine(text, "steamapps", "libraryfolders.vdf");
-		if (File.Exists(path))
-		{
-			foreach (Match item in Regex.Matches(File.ReadAllText(path), "\"path\"\\s+\"([^\"]+)\""))
+			libraries.Add(steam);
+			string vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+			if (File.Exists(vdf))
 			{
-				list.Add(item.Groups[1].Value.Replace("\\\\", "\\"));
+				foreach (Match item in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+				{
+					libraries.Add(item.Groups[1].Value.Replace("\\\\", "\\"));
+				}
 			}
 		}
-		foreach (string item2 in list)
+		foreach (string library in libraries)
 		{
-			string text2 = Path.Combine(item2, "steamapps", "common", "Deadlock");
-			if (IsGameDir(text2))
+			string dir = Path.Combine(library, "steamapps", "common", "Deadlock");
+			if (IsGameDir(dir))
 			{
-				return Path.GetFullPath(text2);
+				return Path.GetFullPath(dir);
 			}
 		}
 		return null;
+	}
+
+	/// <summary>Where Steam keeps its own files: the registry on Windows, the usual install paths elsewhere.</summary>
+	private static IEnumerable<string> SteamRoots()
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			if (Registry.GetValue("HKEY_CURRENT_USER\\Software\\Valve\\Steam", "SteamPath", null) is string path && path.Length > 0)
+			{
+				yield return path;
+			}
+			yield break;
+		}
+		string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+		string[] candidates =
+		[
+			Path.Combine(home, ".local", "share", "Steam"),
+			Path.Combine(home, ".steam", "steam"),
+			Path.Combine(home, ".steam", "root"),
+			Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+			Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam"),
+			Path.Combine(home, "Library", "Application Support", "Steam"),
+		];
+		foreach (string dir in candidates)
+		{
+			if (Directory.Exists(dir))
+			{
+				yield return dir;
+			}
+		}
 	}
 
 	public static bool IsGameDir(string dir)
