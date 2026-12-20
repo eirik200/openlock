@@ -23,11 +23,16 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+      # On a v* tag the app's version (Program.Version) comes from the tag: v1.2.3 builds as 1.2.3.
+      # Other builds keep the version in OpenLock.csproj.
       - name: Publish single-file build
-        run: >
-          dotnet publish -c Release -r ${{ matrix.rid }} --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
+        shell: bash
+        run: |
+          version=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version=("-p:Version=${GITHUB_REF_NAME#v}"); fi
+          dotnet publish -c Release -r ${{ matrix.rid }} --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist "${version[@]}"
       - uses: actions/upload-artifact@v7
         with:
           name: OpenLock-${{ matrix.rid }}

@@ -124,7 +124,15 @@ internal sealed class AppWindow
 		if (path.StartsWith("ui/" + Previews.UrlPrefix, StringComparison.Ordinal))
 		{
 			string? file = Previews.ServedFile(CacheDir, path.Substring(3));
-			return file != null ? File.OpenRead(file) : null;
+			try
+			{
+				return file != null ? File.OpenRead(file) : null;
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				// Gone or locked between the check and the open: answer as not found rather than throw into the native callback.
+				return null;
+			}
 		}
 		if (UiTestScript != null)
 		{
@@ -333,6 +341,7 @@ internal sealed class AppWindow
 			found = true,
 			gameDir = gameDir,
 			addonsEnabled = installer.AddonsEnabled(),
+			notice = Installer.TakeNotice(),
 			installed = state.Mods.ToDictionary((KeyValuePair<string, Installed> kv) => kv.Key, (KeyValuePair<string, Installed> kv) => new
 			{
 				File = kv.Value.File,

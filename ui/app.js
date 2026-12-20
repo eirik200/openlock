@@ -20,6 +20,7 @@ let waveCache = {};
 let status = {};
 let config = {};
 let busyNow = false;
+let applying = false; // Apply is between its click and the end of its flow (plan, review dialog, run)
 let activeAudio = null;
 let playRaf = null;
 
@@ -895,7 +896,7 @@ function refresh() {
   }
 
   const applyBtn = $('#btnApply');
-  applyBtn.disabled = !status.found || (!pending && !needsPatch);
+  applyBtn.disabled = !status.found || (!pending && !needsPatch) || applying;
   applyBtn.textContent = pending > 0 ? `Apply (${pending})` : needsPatch ? 'Fix & Apply' : 'Apply';
 
   $('#btnUndo').disabled = !status.undo;
@@ -943,15 +944,24 @@ async function run(text, work, doneText) {
 const STEP_LABELS = { install: 'Install', update: 'Update', remove: 'Remove', patch: 'Fix' };
 
 async function apply() {
-  let plan;
-  try { plan = await call('plan', { config }); } catch (e) { toast(e.message, 'error'); return; }
-  if (!plan.length) { toast('Nothing to change.'); return; }
-  $('#reviewList').replaceChildren(...plan.map((s) => el('li', {},
-    el('span', { class: 'act ' + s.action }, STEP_LABELS[s.action] || s.action),
-    el('span', {}, s.title),
-    el('span', { class: 'file' }, s.file))));
-  if (!(await ask('#review', '#reviewOk'))) return;
-  await run('Starting', () => call('apply', { config }), 'Done. Start Deadlock (or restart it) to see your mods.');
+  // A second click while the plan is still being fetched would open the review dialog twice.
+  if (applying || busyNow) return;
+  applying = true;
+  refresh();
+  try {
+    let plan;
+    try { plan = await call('plan', { config }); } catch (e) { toast(e.message, 'error'); return; }
+    if (!plan.length) { toast('Nothing to change.'); return; }
+    $('#reviewList').replaceChildren(...plan.map((s) => el('li', {},
+      el('span', { class: 'act ' + s.action }, STEP_LABELS[s.action] || s.action),
+      el('span', {}, s.title),
+      el('span', { class: 'file' }, s.file))));
+    if (!(await ask('#review', '#reviewOk'))) return;
+    await run('Starting', () => call('apply', { config }), 'Done. Start Deadlock (or restart it) to see your mods.');
+  } finally {
+    applying = false;
+    refresh();
+  }
 }
 
 async function undo() {
@@ -1017,4 +1027,5 @@ window.addEventListener('resize', () => {
   renderGame();
   renderCards();
   loadPreviews();
+  if (status.notice) toast(status.notice, 'error');
 })().catch((e) => toast(e.message, 'error'));

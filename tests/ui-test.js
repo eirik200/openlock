@@ -49,6 +49,20 @@
     await flip('hero_color', true);
     await flip('hit_sounds', true);
     check(!$('#btnApply').disabled, 'Apply is enabled after switching two mods on');
+
+    // A double click: the second Apply, while the first is still fetching its plan, must do nothing
+    // (it used to open the review dialog twice and lose the real Apply).
+    const first = apply();
+    const second = apply();
+    check($('#btnApply').disabled, 'Apply is disabled while its flow runs');
+    let secondFine = true;
+    await second.catch(() => { secondFine = false; });
+    await until(() => $('#review')?.open, 'the review dialog', 5000);
+    check(secondFine && document.querySelectorAll('dialog[open]').length === 1, 'a second Apply while the first is open does nothing');
+    $('#reviewCancel').click();
+    await first;
+    check(!$('#review').open && !$('#btnApply').disabled, 'cancelling the review leaves Apply usable again');
+
     $('#btnApply').click();
     await until(() => $('#review')?.open, 'the review dialog', 5000);
     const steps = [...$('#review').querySelectorAll('li')].map((li) => li.textContent.trim());
