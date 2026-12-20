@@ -147,9 +147,10 @@ internal static class SelfTest
 		Console.WriteLine("Generated mods");
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		Formats.Rgba rgba = new Formats.Rgba(0, 229, byte.MaxValue);
-		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba, "off"));
-		Check(dictionary.Count > 300 && dictionary.Keys.All((string k) => k.EndsWith(".vtex_c")), $"hero color without glow: {dictionary.Count} textures, no materials, in {stopwatch.ElapsedMilliseconds} ms");
+		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba, "off", detail: false));
+		Check(dictionary.Count > 300 && dictionary.Keys.All((string k) => k.EndsWith(".vtex_c")), $"flat hero color without glow: {dictionary.Count} textures, no materials, in {stopwatch.ElapsedMilliseconds} ms");
 		HeroGlow(ctx, rgba, dictionary.Count);
+		HeroDetail(ctx, rgba, dictionary);
 		KeyValuePair<string, byte[]> keyValuePair = dictionary.First();
 		(byte, byte, byte) tuple = Pixel(keyValuePair.Value);
 		Check(Near(tuple, rgba), $"hero texture decodes to {tuple} (want {rgba.Hex}) - {keyValuePair.Key}");
@@ -209,7 +210,7 @@ internal static class SelfTest
 
 	private static void HeroGlow(BuildContext ctx, Formats.Rgba rgba, int textures)
 	{
-		Dictionary<string, byte[]> files = Files(Mods.HeroColor(ctx, rgba, "strong"));
+		Dictionary<string, byte[]> files = Files(Mods.HeroColor(ctx, rgba, "strong", detail: false));
 		List<string> materials = files.Keys.Where((string k) => k.EndsWith(".vmat_c")).ToList();
 		Check(materials.Count > 100 && files.Count == textures + materials.Count, $"hero color with glow: {textures} textures + {materials.Count} materials");
 		int good = 0;
@@ -233,6 +234,80 @@ internal static class SelfTest
 			"the rest of " + Path.GetFileName(sample) + " is unchanged");
 	}
 
+	private static void HeroDetail(BuildContext ctx, Formats.Rgba rgba, Dictionary<string, byte[]> flat)
+	{
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		byte[] vpk = Mods.HeroColor(ctx, rgba, "off", detail: true);
+		Dictionary<string, byte[]> files = Files(vpk);
+		int recolored = files.Count((KeyValuePair<string, byte[]> f) => f.Value.Length != flat[f.Key].Length);
+		// The game also ships tiny one-color placeholders (a few KB); a solid color is already right for those.
+		int images = files.Keys.Count((string k) => ctx.Pak.FindEntry(k) is PackageEntry e && e.TotalLength > 8192);
+		Check(files.Keys.OrderBy((string k) => k).SequenceEqual(flat.Keys.OrderBy((string k) => k)) && recolored > images * 98 / 100,
+			$"detailed hero color: {recolored} of {images} hero images recolored with detail (the other {files.Count - recolored} are one-color or missing and stay solid), {vpk.Length / 1000000} MB, in {stopwatch.ElapsedMilliseconds} ms");
+		string sample = files.Keys.First((string k) => k.Contains("abrams_coat"));
+		byte[] original = ctx.Read(sample);
+		using Resource before = Formats.Load(original, sample);
+		using Resource after = Formats.Load(files[sample], sample);
+		Texture a = (Texture)before.DataBlock;
+		Texture b = (Texture)after.DataBlock;
+		int top = 0;
+		while ((a.Width >> top) > Recolor.MaxSize)
+		{
+			top++;
+		}
+		Check(b.Format == VTexFormat.BC7 && b.Width == a.Width >> top && b.Height == a.Height >> top && b.NumMipLevels == a.NumMipLevels - top && after.FileSize == before.FileSize,
+			$"{Path.GetFileName(sample)}: {a.Width}x{a.Height} -> {b.Width}x{b.Height}, {b.NumMipLevels} sizes, same header size");
+		byte[] p0 = DecodeMip(original, before, a, top);
+		byte[] p1 = DecodeMip(files[sample], after, b, 0);
+		int pixels = p1.Length / 4;
+		int offHue = 0;
+		double alphaError = 0;
+		double sum = 0;
+		double sumSq = 0;
+		for (int i = 0; i < pixels; i++)
+		{
+			double f = p1[i * 4 + 2] / (double)rgba.B;
+			sum += f;
+			sumSq += f * f;
+			if (f < Recolor.Floor - 0.03 || f > 1.01 || Math.Abs(p1[i * 4] - rgba.R * f) > 4 || Math.Abs(p1[i * 4 + 1] - rgba.G * f) > 4)
+			{
+				offHue++;
+			}
+			alphaError += Math.Abs(p1[i * 4 + 3] - p0[i * 4 + 3]);
+		}
+		double mean = sum / pixels;
+		double spread = Math.Sqrt(Math.Max(0, sumSq / pixels - mean * mean));
+		Check(offHue < pixels / 1000, $"every pixel is the chosen color at some brightness ({offHue} off)");
+		Check(spread > 0.02, $"the light and dark detail is kept (brightness spread {spread:F3})");
+		Check(alphaError / pixels < 2, $"alpha is kept (mean difference {alphaError / pixels:F2})");
+		byte[] smallest = DecodeMip(files[sample], after, b, b.NumMipLevels - 1);
+		Check(Math.Abs(smallest[0] - rgba.R * smallest[2] / (double)rgba.B) <= 4 && smallest[2] >= rgba.B * (Recolor.Floor - 0.03), $"the smallest size is recolored too ({smallest[0]}, {smallest[1]}, {smallest[2]})");
+		byte[] fallback = b.ExtraData[VTexExtraData.FALLBACK_BITS];
+		byte[] decoded = new byte[64];
+		BlockDecoder.Create(BlockFormat.BC3).Decode(fallback.AsSpan(0, 16), 4, 4, decoded);
+		(byte R, byte G, byte B) fb = (decoded[20], decoded[21], decoded[22]);
+		double ff = fb.B / (double)rgba.B;
+		Check(ff >= Recolor.Floor - 0.05 && Math.Abs(fb.R - rgba.R * ff) <= 10 && Math.Abs(fb.G - rgba.G * ff) <= 10, $"fallback image recolored too ({fb})");
+	}
+
+	/// <summary>One stored size of a BC7 texture as RGBA, read straight from its blocks (smallest size first in the file).</summary>
+	private static byte[] DecodeMip(byte[] vtexC, Resource resource, Texture texture, int mip)
+	{
+		static int Size(int w, int h) => (Math.Max(1, w) + 3) / 4 * ((Math.Max(1, h) + 3) / 4) * 16;
+		int at = (int)resource.FileSize;
+		for (int m = texture.NumMipLevels - 1; m > mip; m--)
+		{
+			at += Size(texture.Width >> m, texture.Height >> m);
+		}
+		int w = Math.Max(1, texture.Width >> mip);
+		int h = Math.Max(1, texture.Height >> mip);
+		int bw = (w + 3) / 4 * 4;
+		int bh = (h + 3) / 4 * 4;
+		byte[] rgba = new byte[bw * bh * 4];
+		BlockDecoder.Create(BlockFormat.BC7).Decode(vtexC.AsSpan(at, Size(w, h)), bw, bh, rgba);
+		return rgba;
+	}
+
 	private static void PreviewFiles(string gameDir, string cacheDir)
 	{
 		List<Previews.Hero> heroes = Previews.Heroes(gameDir).ToList();
@@ -241,7 +316,7 @@ internal static class SelfTest
 		string? glb = Previews.ServedFile(cacheDir, model.Url);
 		Check(glb != null && new FileInfo(glb).Length > 100000, "Abrams exported as glTF (" + (glb == null ? "missing" : new FileInfo(glb).Length / 1000 + " KB") + ")");
 		Check(model.Animated, "Abrams has an idle pose");
-		Check(model.Tint.Length > 0, $"{model.Tint.Length} Abrams materials marked for the hero color");
+		Check(model.Tint.Count > 0 && model.Tint.Values.Count((double v) => v > 0) * 2 > model.Tint.Count, $"{model.Tint.Count} Abrams materials marked for the hero color, {model.Tint.Values.Count((double v) => v > 0)} with a detail scale");
 		Check(Previews.ServedFile(cacheDir, "previews/../state.json") == null, "preview files can't reach outside their folder");
 	}
 

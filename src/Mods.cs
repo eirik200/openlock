@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using ValvePak;
 using ValveResourceFormat;
@@ -21,9 +22,14 @@ public static class Mods
 
 	public static readonly ModDef[] Catalog = new ModDef[13]
 	{
-		new ModDef("hero_color", "Hero color", "Colors", "One solid color on every hero model, so heroes stand out from the map.", "generated", new Option[2]
+		new ModDef("hero_color", "Hero color", "Colors", "One color on every hero model, so heroes stand out from the map.", "generated", new Option[3]
 		{
 			Color("color", "Color", "#00E5FF"),
+			new Option("look", "Look", "choice", "detail", new Choice[2]
+			{
+				new Choice("detail", "Keep the model's detail"),
+				new Choice("flat", "One flat color")
+			}),
 			new Option("glow", "Glow", "choice", "soft", new Choice[3]
 			{
 				new Choice("off", "None, lit by the map"),
@@ -125,7 +131,7 @@ public static class Mods
 		switch (id)
 		{
 		case "hero_color":
-			return Task.Run(() => HeroColor(ctx, Formats.Rgba.Parse(o["color"]), o["glow"]));
+			return Task.Run(() => HeroColor(ctx, Formats.Rgba.Parse(o["color"]), o["glow"], o["look"] != "flat"));
 		case "soul_orbs":
 			return Task.Run(() => SoulOrbs(ctx, Formats.Rgba.Parse(o["color"]), Formats.Rgba.Parse((o["perTeam"] == "true") ? o["enemy"] : o["color"])));
 		case "health_bars":
@@ -210,13 +216,47 @@ public static class Mods
 		};
 	}
 
-	public static byte[] HeroColor(BuildContext ctx, Formats.Rgba color, string glow)
+	public static byte[] HeroColor(BuildContext ctx, Formats.Rgba color, string glow, bool detail)
 	{
 		ctx.Progress("Reading hero materials");
 		(HashSet<string> textures, List<string> materials) = HeroColorTargets(ctx.Pak);
-		ctx.Progress($"Coloring {textures.Count} hero textures");
-		byte[] bytes = Template(ctx).Make(color);
-		List<(string, byte[])> files = textures.Order().Select((string t) => (t + "_c", bytes)).ToList();
+		byte[] solid = Template(ctx).Make(color);
+		List<(string, byte[])> files;
+		if (detail)
+		{
+			// Recolor each texture keeping its light and dark detail; any the game stores in another way get the solid color.
+			string[] paths = textures.Order().ToArray();
+			byte[][] made = new byte[paths.Length][];
+			object read = new object();
+			int done = 0;
+			Parallel.For(0, paths.Length, i =>
+			{
+				byte[]? original = null;
+				lock (read)
+				{
+					// Some materials name a texture the game doesn't ship; those keep the solid color like before.
+					if (ctx.Pak.FindEntry(paths[i] + "_c") != null)
+					{
+						original = ctx.Read(paths[i] + "_c");
+					}
+				}
+				made[i] = (original == null ? null : Recolor.Texture(original, paths[i] + "_c", color)) ?? solid;
+				int n = Interlocked.Increment(ref done);
+				if (n % 25 == 0 || n == paths.Length)
+				{
+					lock (read)
+					{
+						ctx.Progress($"Coloring hero textures ({n} of {paths.Length})");
+					}
+				}
+			});
+			files = paths.Select((string t, int i) => (t + "_c", made[i])).ToList();
+		}
+		else
+		{
+			ctx.Progress($"Coloring {textures.Count} hero textures");
+			files = textures.Order().Select((string t) => (t + "_c", solid)).ToList();
+		}
 		double scale = GlowScale(glow);
 		if (scale > 0)
 		{

@@ -436,7 +436,7 @@ function updateDiagram(def) {
   const opts = config[def.id].options;
 
   if (def.id === 'hero_color') {
-    if (heroView) heroView.setColor(opts.color || '#00E5FF', GLOW[opts.glow] || 0);
+    if (heroView) heroView.setColor(opts.color || '#00E5FF', GLOW[opts.glow] || 0, opts.look !== 'flat');
   } else if (def.id === 'soul_orbs') {
     if (orbView) orbView.set({ ally: opts.color || '#FF2BD6', enemy: opts.enemy || '#FF8A00', teams: opts.perTeam === 'true' });
   } else if (def.id === 'health_bars') {
@@ -634,7 +634,8 @@ async function showHero(id) {
     if (mine !== heroToken) return;
     await heroView.load(model.url, model.tint);
     if (mine !== heroToken) return;
-    heroView.setColor(config.hero_color.options.color || '#00E5FF', GLOW[config.hero_color.options.glow] || 0);
+    const o = config.hero_color.options;
+    heroView.setColor(o.color || '#00E5FF', GLOW[o.glow] || 0, o.look !== 'flat');
     well.note('');
   } catch (e) {
     if (mine === heroToken) well.note(`Couldn’t load ${name}: ${e.message}`);

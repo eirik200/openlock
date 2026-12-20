@@ -96,7 +96,9 @@ window.Preview3D = (() => {
     let mixers = [];
     let tinted = [];
     let color = '#00E5FF';
-    let glow = 0;
+    // Shared by every recolored material: the mod's glow and whether it keeps the model's detail.
+    const glowU = { value: 0 };
+    const detailU = { value: 1 };
     let token = 0;
     let turn = 0;
     const pair = [];
@@ -123,15 +125,33 @@ window.Preview3D = (() => {
     };
     turnable(s.canvas, (d) => { turn += d; });
 
-    function tintOf(mat, names) {
-      if (!names.has(mat.userData && mat.userData.vmat && mat.userData.vmat.Name)) return mat;
+    // Same recolor as Recolor.cs in the app: each pixel becomes the chosen color at the original pixel's
+    // brightness (scaled so the texture's bright parts reach the full color, the darkest stay at FLOOR).
+    // The glow is self-illumination taken from that color, as the mod sets it in the game's materials.
+    const FLOOR = 0.5;
+    function tintOf(mat, scales) {
+      const name = mat.userData && mat.userData.vmat && mat.userData.vmat.Name;
+      if (!Object.prototype.hasOwnProperty.call(scales, name)) return mat;
       const t = mat.clone();
-      t.map = null;
       t.color = new THREE.Color(color);
-      // The mod's glow is self-illumination taken from the color, so light it the same way.
-      t.emissive = new THREE.Color(color);
+      t.emissive = new THREE.Color(0x000000);
       t.emissiveMap = null;
-      t.emissiveIntensity = glow;
+      const scale = { value: scales[name] || 0 };
+      t.onBeforeCompile = (shader) => {
+        shader.uniforms.olScale = scale;
+        shader.uniforms.olGlow = glowU;
+        shader.uniforms.olDetail = detailU;
+        shader.fragmentShader = 'uniform float olScale;\nuniform float olGlow;\nuniform float olDetail;\n' + shader.fragmentShader
+          .replace('#include <map_fragment>', `
+            #ifdef USE_MAP
+              vec3 olSrgb = pow(max(texture2D(map, vMapUv).rgb, vec3(0.0)), vec3(1.0 / 2.2));
+              float olLuma = dot(olSrgb, vec3(0.2126, 0.7152, 0.0722));
+              float olShade = olDetail > 0.5 && olScale > 0.0 ? ${FLOOR.toFixed(2)} + ${(1 - FLOOR).toFixed(2)} * min(1.0, olLuma * olScale) : 1.0;
+              diffuseColor.rgb *= pow(olShade, 2.2);
+            #endif`)
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = diffuseColor.rgb * olGlow;');
+      };
+      t.customProgramCacheKey = () => 'openlock-recolor';
       t.needsUpdate = true;
       tinted.push(t);
       return t;
@@ -139,6 +159,7 @@ window.Preview3D = (() => {
 
     return {
       /** Loads a hero exported by the app; resolves when it is on screen. */
+      /** tint: material name -> brightness scale (Previews.HeroModel.Tint); an older list of names means flat. */
       load(url, tint) {
         const mine = ++token;
         return new Promise((resolve, reject) => {
@@ -150,9 +171,9 @@ window.Preview3D = (() => {
             turn = 0;
             const plain = gltf.scene;
             const colored = lib.cloneSkinned(plain);
-            const names = new Set(tint);
+            const scales = Array.isArray(tint) ? Object.fromEntries(tint.map((n) => [n, 0])) : tint || {};
             colored.traverse((o) => {
-              if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => tintOf(m, names)) : tintOf(o.material, names);
+              if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => tintOf(m, scales)) : tintOf(o.material, scales);
             });
             // Pose both in the idle clip first, so the framing fits the pose they stand in.
             for (const m of [plain, colored]) {
@@ -180,15 +201,12 @@ window.Preview3D = (() => {
           }, undefined, (err) => reject(err instanceof Error ? err : new Error(String(err))));
         });
       },
-      /** hex: the mod's color; strength: its glow, 0 for none (Mods.GlowScale). */
-      setColor(hex, strength) {
+      /** hex: the mod's color; strength: its glow, 0 for none (Mods.GlowScale); detail: false for one flat color. */
+      setColor(hex, strength, detail = true) {
         color = hex;
-        glow = strength || 0;
-        for (const t of tinted) {
-          t.color.set(hex);
-          t.emissive.set(hex);
-          t.emissiveIntensity = glow;
-        }
+        glowU.value = strength || 0;
+        detailU.value = detail ? 1 : 0;
+        for (const t of tinted) t.color.set(hex);
       },
     };
   }

@@ -4,7 +4,7 @@
       "id": "hero_color",
       "title": "Hero color",
       "group": "Colors",
-      "blurb": "One solid color on every hero model, so heroes stand out from the map.",
+      "blurb": "One color on every hero model, so heroes stand out from the map.",
       "source": "generated",
       "options": [
         {
@@ -13,6 +13,23 @@
           "kind": "color",
           "default": "#00E5FF",
           "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "look",
+          "label": "Look",
+          "kind": "choice",
+          "default": "detail",
+          "choices": [
+            {
+              "id": "detail",
+              "label": "Keep the model\u0027s detail"
+            },
+            {
+              "id": "flat",
+              "label": "One flat color"
+            }
+          ],
           "showIf": null
         },
         {

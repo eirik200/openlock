@@ -24,7 +24,8 @@ public static class Previews
 {
 	public sealed record Hero(string Id, string Name);
 
-	public sealed record HeroModel(string Url, string[] Tint, bool Animated);
+	/// <summary>Tint: the materials the hero color recolors, each with its brightness scale for the detailed look (0 = solid color).</summary>
+	public sealed record HeroModel(string Url, Dictionary<string, double> Tint, bool Animated);
 
 	/// <summary>Served under app://localhost/previews/.</summary>
 	public const string UrlPrefix = "previews/";
@@ -71,7 +72,17 @@ public static class Previews
 			string url = UrlPrefix + Game.BuildId(gameDir) + "/" + heroId + "/model.glb";
 			if (File.Exists(meta))
 			{
-				return JsonSerializer.Deserialize<HeroModel>(File.ReadAllText(meta)) ?? throw new InvalidDataException("Bad preview cache: " + meta);
+				try
+				{
+					if (JsonSerializer.Deserialize<HeroModel>(File.ReadAllText(meta)) is HeroModel cached && cached.Tint != null)
+					{
+						return cached;
+					}
+				}
+				catch (JsonException)
+				{
+					// Made by an older OpenLock: export again below.
+				}
 			}
 			if (Directory.Exists(dir))
 			{
@@ -200,13 +211,13 @@ public static class Previews
 	}
 
 	/// <summary>Names (as glTF material extras carry them) of the model's materials the hero color mod recolors.</summary>
-	private static string[] TintedMaterials(string glb, Package pak, HashSet<string> tintedTextures)
+	private static Dictionary<string, double> TintedMaterials(string glb, Package pak, HashSet<string> tintedTextures)
 	{
-		List<string> result = new List<string>();
+		Dictionary<string, double> result = new Dictionary<string, double>();
 		using JsonDocument doc = JsonDocument.Parse(GlbJson(glb));
 		if (!doc.RootElement.TryGetProperty("materials", out JsonElement materials))
 		{
-			return Array.Empty<string>();
+			return result;
 		}
 		foreach (JsonElement m in materials.EnumerateArray())
 		{
@@ -223,12 +234,18 @@ public static class Previews
 			pak.ReadEntry(entry, out byte[] data);
 			using Resource resource = Formats.Load(data, name);
 			if (resource.DataBlock is Material mat && mat.TextureParams.TryGetValue("g_tColor", out string? color)
-				&& tintedTextures.Contains(color.Replace("resource:", "").Trim('"')))
+				&& tintedTextures.Contains(color = color.Replace("resource:", "").Trim('"')) && !result.ContainsKey(name))
 			{
-				result.Add(name);
+				double scale = 0;
+				if (pak.FindEntry(color + "_c") is PackageEntry texture)
+				{
+					pak.ReadEntry(texture, out byte[] vtex);
+					scale = Recolor.BrightScaleOf(vtex, color + "_c") ?? 0;
+				}
+				result[name] = Math.Round(scale, 4);
 			}
 		}
-		return result.Distinct().ToArray();
+		return result;
 	}
 
 	private static int Animations(string glb)
