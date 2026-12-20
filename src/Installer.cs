@@ -77,10 +77,12 @@ public sealed class Installer(string gameDir, string dataDir)
 	{
 		State state = Load();
 		List<PlanStep> list = new List<PlanStep>();
+		bool anyOn = false;
 		ModDef[] catalog = Mods.Catalog;
 		foreach (ModDef modDef in catalog)
 		{
 			bool num = wanted.TryGetValue(modDef.Id, out Wanted value) && value.On;
+			anyOn |= num;
 			state.Mods.TryGetValue(modDef.Id, out Installed value2);
 			if (num)
 			{
@@ -99,7 +101,9 @@ public sealed class Installer(string gameDir, string dataDir)
 				list.Add(new PlanStep(modDef.Id, modDef.Title, "remove", value2.File));
 			}
 		}
-		if (list.Any((PlanStep s) => s.Action != "remove") && !AddonsEnabled())
+		// Any mod that is wanted on needs the addons folder switched on, even if its files are already up to date
+		// (Steam's "Verify integrity" resets gameinfo.gi without touching the mods).
+		if (anyOn && !AddonsEnabled())
 		{
 			HashSet<string> ours = state.Mods.Values.Select((Installed m) => m.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			int num2 = (Directory.Exists(AddonsDir) ? Directory.GetFiles(AddonsDir, "*.vpk").Select(Path.GetFileName).Count((string f) => !ours.Contains(f)) : 0);

@@ -321,6 +321,11 @@ internal static class SelfTest
 		Check(Previews.ServedFile(cacheDir, "previews/../state.json") == null, "preview files can't reach outside their folder");
 	}
 
+	private static Dictionary<string, string> AddonHashes(string game)
+	{
+		return Directory.GetFiles(Game.Addons(game), "*.vpk").OrderBy((string f) => f, StringComparer.Ordinal).ToDictionary((string f) => Path.GetFileName(f), Installer.Sha256);
+	}
+
 	private static async Task InstallerFlow(string realGame, string scratch, HttpClient http)
 	{
 		Console.WriteLine("Installer (scratch game folder)");
@@ -342,6 +347,21 @@ internal static class SelfTest
 		Check(File.ReadAllText(Path.Combine(Game.Addons(fake), "pak50_dir.vpk")) == "someone else's mod", "foreign mod untouched");
 		Check(inst.AddonsEnabled() && File.Exists(Game.GameInfo(fake) + ".openlock-backup"), "gameinfo.gi patched with backup");
 		Check(inst.Plan(Config("#FF0000")).Count == 0, "same config plans nothing");
+		// Steam's "Verify integrity" resets gameinfo.gi and leaves the mods alone: the plan must still offer the patch, and Apply must run it.
+		Dictionary<string, string> modFiles = AddonHashes(fake);
+		File.WriteAllText(Game.GameInfo(fake), Unpatched(File.ReadAllText(Game.GameInfo(fake))));
+		List<PlanStep> fix = inst.Plan(Config("#FF0000"));
+		Check(!inst.AddonsEnabled() && fix.Count == 1 && fix[0].Action == "patch", "gameinfo.gi reset with mods up to date plans just the patch: " + string.Join(", ", fix.Select((PlanStep p) => p.Action)));
+		await inst.Apply(Config("#FF0000"), http, (string _) =>
+		{
+		});
+		Check(inst.AddonsEnabled() && inst.Plan(Config("#FF0000")).Count == 0 && AddonHashes(fake).SequenceEqual(modFiles), "a patch-only Apply switches the addons folder back on and leaves every mod file alone");
+		File.WriteAllText(Game.GameInfo(fake), Unpatched(File.ReadAllText(Game.GameInfo(fake))));
+		Check(inst.Plan(new Dictionary<string, Wanted>()).All((PlanStep p) => p.Action == "remove"), "switching every mod off plans only removals, no patch");
+		await inst.Apply(Config("#FF0000"), http, (string _) =>
+		{
+		});
+		Check(inst.AddonsEnabled(), "patched again before the next steps");
 		string redHash = state.Mods["hero_color"].Sha256;
 		string heroFile = state.Mods["hero_color"].File;
 		Check(inst.Plan(Config("#00FF00")).Single().Action == "update", "color change plans one update");
