@@ -1,5 +1,5 @@
 // Screenshots every main state of a UI folder in headless Chromium, using the fake host.
-// Usage: node tools/preview/shoot.mjs [--ui path/to/ui] [--out path/to/shots] [--browser /usr/bin/chromium]
+// Usage: node tools/preview/shoot.mjs [--ui path/to/ui] [--out path/to/shots] [--browser /usr/bin/chromium] [--theme light|dark]
 // Writes NN-state.png files, contact.png (all states on one sheet) and report.txt (JS errors, broken hooks).
 //
 // The script finds things by these hooks, which every UI version must keep:
@@ -16,6 +16,7 @@ const arg = (name, def) => { const i = process.argv.indexOf(name); return i > 0 
 const uiDir = arg('--ui', undefined);
 const out = path.resolve(arg('--out', 'shots'));
 const browserPath = arg('--browser', '/usr/bin/chromium');
+const theme = arg('--theme', 'light');
 fs.mkdirSync(out, { recursive: true });
 
 const { server, url } = await startServer({ uiDir });
@@ -24,7 +25,7 @@ const report = [];
 const shots = [];
 
 async function open(query, size = { width: 1180, height: 860 }) {
-  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1, colorScheme: theme });
   page.on('pageerror', (e) => report.push(`[${query}] page error: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') report.push(`[${query}] console error: ${m.text()}`); });
   await page.goto(url + '?' + query);
