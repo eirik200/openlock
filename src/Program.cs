@@ -50,9 +50,16 @@ internal static class Program
 			File.WriteAllText(Path.Combine(Previews.Root(args[1]), "heroes.json"), System.Text.Json.JsonSerializer.Serialize(Previews.Heroes(gameDir), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
 			return 0;
 		}
-		AppWindow app = new AppWindow();
-		app.Run();
-		return app.ExitCode;
+		try
+		{
+			AppWindow app = new AppWindow();
+			app.Run();
+			return app.ExitCode;
+		}
+		catch (Exception ex)
+		{
+			return Startup.Failed(ex);
+		}
 	}
 
 	[DllImport("kernel32.dll")]

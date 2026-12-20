@@ -219,6 +219,7 @@ internal sealed class AppWindow
 					status = Status()
 				},
 				"status" => Status(),
+				"findGame" => FindGame(),
 				"pickGame" => PickGame(),
 				"plan" => Need().Plan(Wanted(msg)),
 				"apply" => await Run(async (Installer inst) =>
@@ -311,11 +312,17 @@ internal sealed class AppWindow
 
 	private object Status()
 	{
+		if (gameDir != null && !Game.IsGameDir(gameDir))
+		{
+			// Moved or uninstalled since the window opened.
+			gameDir = Game.Find();
+		}
 		if (gameDir == null)
 		{
 			return new
 			{
-				found = false
+				found = false,
+				usual = Game.UsualFolder()
 			};
 		}
 		Installer installer = new Installer(gameDir, Program.DataDir);
@@ -336,30 +343,32 @@ internal sealed class AppWindow
 		};
 	}
 
+	/// <summary>"Find Deadlock": look again in the Steam folders first (the game may have been installed or moved since start), ask only if that finds nothing.</summary>
+	private object FindGame()
+	{
+		if (Game.Find() is string found)
+		{
+			SetGameDir(found);
+		}
+		return Status();
+	}
+
 	private object PickGame()
 	{
-		string? picked = window.ShowOpenFolder("Pick the Deadlock folder (the one that contains \"game\")")?.FirstOrDefault();
+		string? picked = window.ShowOpenFolder("Pick the Deadlock folder", Game.PickerStart())?.FirstOrDefault();
 		if (string.IsNullOrEmpty(picked))
 		{
 			return Status();
 		}
-		string dir = picked;
-		for (DirectoryInfo? d = new DirectoryInfo(picked); d != null; d = d.Parent)
-		{
-			if (Game.IsGameDir(d.FullName))
-			{
-				dir = d.FullName;
-				break;
-			}
-		}
-		if (!Game.IsGameDir(dir))
-		{
-			throw new InvalidOperationException("That folder doesn't contain Deadlock: game/citadel/gameinfo.gi is missing. Pick the Deadlock folder in your Steam library (steamapps/common/Deadlock).");
-		}
+		SetGameDir(Game.Resolve(picked) ?? throw new InvalidOperationException(Game.NotDeadlock(picked)));
+		return Status();
+	}
+
+	private void SetGameDir(string dir)
+	{
 		gameDir = dir;
 		Directory.CreateDirectory(Program.DataDir);
 		File.WriteAllText(GameDirPath, dir);
-		return Status();
 	}
 
 	private object? OpenAddons()

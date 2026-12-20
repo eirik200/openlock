@@ -92,6 +92,9 @@ const states = [
     const p = await open('scenario=installed'); await click(p, '#btnRemoveAll'); await p.waitForTimeout(500); await shot(p, '08-confirm');
   }],
   ['09-notfound', async () => shot(await open('scenario=notfound'), '09-notfound')],
+  ['09b-wrongfolder', async () => {
+    const p = await open('scenario=notfound&wrongfolder=1'); await click(p, '[data-role=pick-game]'); await p.waitForTimeout(500); await shot(p, '09b-wrongfolder');
+  }],
   ['10-outdated', async () => shot(await open('scenario=outdated'), '10-outdated')],
   ['11-modsoff', async () => shot(await open('scenario=modsoff'), '11-modsoff')],
   ['12-small', async () => shot(await open('scenario=installed', { width: 900, height: 640 }), '12-small')],
