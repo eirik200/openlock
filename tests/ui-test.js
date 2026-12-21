@@ -54,17 +54,12 @@
     if (vol && soundId) {
       vol.value = '20';
       vol.dispatchEvent(new Event('input'));
-      const RealAudio = window.Audio;
-      let made = null;
-      window.Audio = function (src) { made = new RealAudio(src); return made; };
       const gains = {};
-      try {
-        for (const level of ['quiet', 'normal', 'loud']) {
-          play(soundId, null, null, level);
-          if (made) { made.pause(); gains[level] = made.volume; }
-          made = null;
-        }
-      } finally { window.Audio = RealAudio; }
+      for (const level of ['quiet', 'normal', 'loud']) {
+        await play(soundId, null, null, level);
+        gains[level] = activeAudio.gain.gain.value;
+        stopPlayback();
+      }
       check(Math.abs(gains.quiet - 0.01) < 0.001 && Math.abs(gains.normal - 0.02) < 0.001 && Math.abs(gains.loud - 0.04) < 0.001,
         `previews at 20% play quiet, normal and loud at gains ${JSON.stringify(gains)}`);
       check($('#wall_jump-soundVolume')?.value === 'loud' && $('#hit_sounds-bodyVolume')?.value === 'normal' && $('#hit_sounds-headVolume')?.value === 'normal',

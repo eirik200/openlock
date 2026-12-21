@@ -64,7 +64,7 @@ The engine was recovered from the 0.1.0 release binary (MIT, see `LICENSE`) by d
 
 ### Sounds
 
-- Each sound option has a second option `<key>Volume` (`quiet` | `normal` | `loud`), scaled by `Synth.Level` (0.25 / 0.5 / 1.0). Wall jump defaults to loud because the game plays it quietly. The page has its own copy (`LEVELS` in `ui/app.js`); keep both in step. The page gets the full-scale WAVs and applies level times the preview slider, which never affects the mod.
+- Each sound option has a second option `<key>Volume` (`quiet` | `normal` | `loud`), scaled by `Synth.Level` (0.25 / 0.5 / 1.0). Wall jump defaults to loud because the game plays it quietly. The page has its own copy (`LEVELS` in `ui/app.js`); keep both in step. The page gets the full-scale WAVs and applies level times the preview slider, which never affects the mod. Previews go through one `AudioContext` that stays open while the Sounds section is on screen (`wakeAudio` / `restAudio`): the sounds are so short that a sleeping output swallows them.
 
 ### 3D preview (`Previews.cs`, `ui/preview3d.js`)
 

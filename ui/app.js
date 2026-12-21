@@ -217,11 +217,52 @@ function drawWaveform(canvas, soundId, st, progress = -1) {
   }
 }
 
+// Sound previews. The sounds are 0.1 to 0.8 s short and a sound card that has been quiet for a few seconds goes to sleep,
+// so a cold start can swallow one whole. That is why every sound is decoded up front, the audio output stays open while the
+// Sounds section is on screen, and a sound that has to wake the output first waits WAKE seconds for it.
+const WAKE = 0.3;
+let audioOut = null; // { ctx, buffers: id -> promise of the decoded sound, awakeAt, rest }
+
+async function wakeAudio() {
+  if (!audioOut) {
+    const ctx = new AudioContext();
+    const buffers = {};
+    for (const s of Object.values(sounds))
+      buffers[s.id] = ctx.decodeAudioData(Uint8Array.from(atob(s.wav), (c) => c.charCodeAt(0)).buffer);
+    audioOut = { ctx, buffers, awakeAt: null, rest: null };
+  }
+  clearTimeout(audioOut.rest);
+  if (audioOut.awakeAt !== null) return;
+  await audioOut.ctx.resume();
+  audioOut.awakeAt ??= audioOut.ctx.currentTime;
+}
+
+/** Lets the output sleep once the Sounds section has been out of sight for a while. */
+function restAudio() {
+  if (!audioOut) return;
+  clearTimeout(audioOut.rest);
+  audioOut.rest = setTimeout(() => {
+    audioOut.awakeAt = null;
+    audioOut.ctx.suspend();
+  }, 10000);
+}
+
+let soundsInView = false;
+const soundsWatch = new IntersectionObserver((entries) => {
+  soundsInView = entries[entries.length - 1].isIntersecting;
+  if (soundsInView && !document.hidden) wakeAudio().catch(() => {});
+  else restAudio();
+});
+document.addEventListener('visibilitychange', () => {
+  if (soundsInView && !document.hidden) wakeAudio().catch(() => {});
+  else restAudio();
+});
+
 function stopPlayback() {
   if (playRaf) cancelAnimationFrame(playRaf);
   playRaf = null;
   if (activeAudio) {
-    activeAudio.audio.pause();
+    activeAudio.source?.stop();
     const { canvas, soundId, modId } = activeAudio;
     activeAudio = null;
     if (canvas) drawWaveform(canvas, soundId, stateOfById(modId), -1);
@@ -233,28 +274,35 @@ function stateOfById(id) {
   return def ? stateOf(def) : 'off';
 }
 
-function play(id, canvas = null, modId = null, volume = 'normal') {
+async function play(id, canvas = null, modId = null, volume = 'normal') {
   stopPlayback();
-  const s = sounds[id];
-  if (!s) return;
-  const audio = new Audio('data:audio/wav;base64,' + s.wav);
-  const level = LEVELS[volume] ?? LEVELS.normal;
-  audio.volume = previewGain() * level;
-  audio.play().catch(() => {});
-  if (canvas && modId) {
-    const wave = getWave(id);
-    const dur = Math.max(180, wave.ms || 220);
-    const started = performance.now();
-    activeAudio = { audio, level, canvas, soundId: id, modId };
-    const tick = (now) => {
-      if (!activeAudio || activeAudio.audio !== audio) return;
-      const p = Math.min(1, (now - started) / dur);
-      drawWaveform(canvas, id, stateOfById(modId), p);
-      if (p < 1) playRaf = requestAnimationFrame(tick);
-      else stopPlayback();
-    };
-    playRaf = requestAnimationFrame(tick);
+  if (!sounds[id]) return;
+  const mine = activeAudio = { level: LEVELS[volume] ?? LEVELS.normal, canvas, soundId: id, modId, gain: null, source: null };
+  let buffer;
+  try {
+    await wakeAudio();
+    buffer = await audioOut.buffers[id];
+  } catch {
+    toast('OpenLock can\u2019t open your sound output.', 'error');
+    return;
   }
+  if (activeAudio !== mine) return; // another Play or a stop came first
+  const { ctx, awakeAt } = audioOut;
+  mine.gain = new GainNode(ctx, { gain: previewGain() * mine.level });
+  mine.gain.connect(ctx.destination);
+  mine.source = new AudioBufferSourceNode(ctx, { buffer });
+  mine.source.connect(mine.gain);
+  const start = Math.max(ctx.currentTime, awakeAt + WAKE);
+  mine.source.start(start);
+  const tick = () => {
+    if (activeAudio !== mine) return;
+    // The audio clock, not the time since the click: a slow start moves the line, it never cuts the sound off.
+    const p = (ctx.currentTime - start) / buffer.duration;
+    if (p >= 1) { stopPlayback(); return; }
+    if (canvas) drawWaveform(canvas, id, stateOfById(modId), Math.max(0, p));
+    playRaf = requestAnimationFrame(tick);
+  };
+  tick();
 }
 
 function defaults(def) {
@@ -322,7 +370,7 @@ function buildDiagram(def) {
       svgEl('line', { x1: 80, y1: 56, x2: 80, y2: 70, stroke: '#0E100F', 'stroke-width': 1.2 })
     );
     svg.append(
-      drawBarPair(16, '#5D7A5C', '#91524B', false),
+      drawBarPair(16, '#FFEFD7', '#FD4949', false), // the game's own colors, from unit_status_v2.vcss_c
       centerRule,
       svgEl('g', { class: 'after-group' }, drawBarPair(156, '#3CFF6B', '#FF3B3B', true))
     );
@@ -857,7 +905,7 @@ function volumeControl() {
     oninput: () => {
       previewVolume = input.value / 100;
       value.textContent = `${input.value}%`;
-      if (activeAudio) activeAudio.audio.volume = previewGain() * activeAudio.level;
+      if (activeAudio?.gain) activeAudio.gain.gain.value = previewGain() * activeAudio.level;
       try { localStorage.setItem(VOLUME_KEY, String(previewVolume)); } catch {}
     },
   });
@@ -895,6 +943,8 @@ function renderCards() {
 
   $('#indexLinks').replaceChildren(...links);
   $('#groups').replaceChildren(...sections);
+  soundsWatch.disconnect();
+  soundsWatch.observe($('#sec-sounds'));
   refresh();
   requestAnimationFrame(redrawAllWaveforms);
 }
@@ -1126,6 +1176,9 @@ window.addEventListener('resize', () => {
   const init = await call('init');
   catalog = init.catalog;
   sounds = Object.fromEntries(init.sounds.map((s) => [s.id, s]));
+  // WebKitGTK only lets sound start from a click or, as here, from a reply of the app. Once started it stays allowed,
+  // so later the output can wake by itself when the Sounds section comes into view.
+  wakeAudio().then(() => { if (!soundsInView) restAudio(); }).catch(() => {});
   waveCache = {};
   status = init.status;
   config = configFromStatus(init.settings || {});
