@@ -184,7 +184,7 @@
       "id": "vindicta_scope",
       "title": "Vindicta scope",
       "group": "Visuals",
-      "blurb": "Clean scope without the black border and extra lines.",
+      "blurb": "A plain thin cross instead of the spike, curves and smudged edge.",
       "source": "gamebanana",
       "options": [
         {
@@ -195,15 +195,15 @@
           "choices": [
             {
               "id": "scope",
-              "label": "Scope only"
+              "label": "Clean scope"
             },
             {
               "id": "circle_scope",
-              "label": "Scope \u002B charge circle moved"
+              "label": "Clean scope, charge circle bottom left"
             },
             {
               "id": "all",
-              "label": "Scope \u002B charge circle \u002B louder charge sound"
+              "label": "Clean scope, circle bottom left, louder sound"
             }
           ],
           "showIf": null

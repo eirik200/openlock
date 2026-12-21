@@ -444,33 +444,34 @@ function buildDiagram(def) {
   }
 
   if (def.id === 'vindicta_scope') {
-    const before = svgEl('g', { transform: 'translate(16, 13)' },
-      svgEl('rect', { x: 0, y: 0, width: 108, height: 92, rx: 2, fill: '#2B302E' }),
-      svgEl('circle', { cx: 54, cy: 46, r: 30, fill: '#3C4340' }),
-      svgEl('path', { d: 'M0 0h108v92H0z M54 16a30 30 0 1 0 0 60a30 30 0 1 0 0-60z', fill: '#0B0C0B', 'fill-rule': 'evenodd' }),
-      svgEl('line', { x1: 24, y1: 46, x2: 84, y2: 46, stroke: '#101211', 'stroke-width': 2.5 }),
-      svgEl('line', { x1: 54, y1: 16, x2: 54, y2: 76, stroke: '#101211', 'stroke-width': 2.5 }),
-      svgEl('circle', { cx: 54, cy: 46, r: 14, fill: 'none', stroke: '#101211', 'stroke-width': 2 })
+    // Drawn from the game's scope texture and the mod's: the black surround stays, the lines inside change.
+    const scope = (x, lines) => svgEl('g', { transform: `translate(${x}, 13)` },
+      svgEl('rect', { x: 0, y: 0, width: 108, height: 92, rx: 2, fill: '#5D6B62' }),
+      ...lines,
+      svgEl('path', { d: 'M0 0h108v92H0z M54 6a40 40 0 1 0 0 80a40 40 0 1 0 0-80z', fill: '#0B0C0B', 'fill-rule': 'evenodd' })
     );
-    const chargeMoved = svgEl('circle', { 'data-part': 'charge-moved', cx: 88, cy: 22, r: 9, fill: 'none', stroke: '#EC5A3A', 'stroke-width': 2, 'stroke-dasharray': '36 20', display: 'none' });
-    const chargeCenter = svgEl('circle', { 'data-part': 'charge-center', cx: 54, cy: 46, r: 11, fill: 'none', stroke: '#E8E4DA', 'stroke-width': 1.2, 'stroke-dasharray': '14 8', opacity: 0.7 });
-    const soundWave = svgEl('g', { 'data-part': 'sound-wave', display: 'none', transform: 'translate(8, 70)' },
-      svgEl('path', { d: 'M2 6h3l4-4v12l-4-4H2z', fill: '#EC5A3A' }),
-      svgEl('path', { d: 'M12 4a4 4 0 0 1 0 8M15 2a7 7 0 0 1 0 12', fill: 'none', stroke: '#EC5A3A', 'stroke-width': 1.4 })
-    );
-    const after = svgEl('g', { transform: 'translate(156, 13)', class: 'after-group' },
-      svgEl('rect', { x: 0, y: 0, width: 108, height: 92, rx: 2, fill: '#353C39', stroke: 'rgba(242,238,228,0.38)' }),
-      svgEl('line', { x1: 42, y1: 46, x2: 50, y2: 46, stroke: '#FAF8F2', 'stroke-width': 1.3 }),
-      svgEl('line', { x1: 58, y1: 46, x2: 66, y2: 46, stroke: '#FAF8F2', 'stroke-width': 1.3 }),
-      svgEl('line', { x1: 54, y1: 34, x2: 54, y2: 42, stroke: '#FAF8F2', 'stroke-width': 1.3 }),
-      svgEl('line', { x1: 54, y1: 50, x2: 54, y2: 58, stroke: '#FAF8F2', 'stroke-width': 1.3 }),
-      svgEl('circle', { cx: 54, cy: 46, r: 1.8, fill: '#EC5A3A' }),
-      chargeCenter,
-      chargeMoved,
-      soundWave
+    const charge = (attrs) => svgEl('circle', { fill: 'none', stroke: '#92CD38', 'stroke-width': 1.6, ...attrs });
+    const before = scope(16, [
+      svgEl('circle', { cx: 54, cy: 46, r: 38, fill: 'none', stroke: '#2B322D', 'stroke-width': 5, opacity: 0.55 }),
+      svgEl('path', { d: 'M14 46h80', stroke: '#2B322D', 'stroke-width': 0.8 }),
+      svgEl('path', { d: 'M41 46q11 8 13 27q2-19 13-27', fill: 'none', stroke: '#101211', 'stroke-width': 0.9 }),
+      svgEl('path', { d: 'M54 46l1.4 40h-2.8z', fill: '#101211' }),
+      charge({ cx: 54, cy: 46, r: 6 }),
+    ]);
+    const after = scope(156, [
+      svgEl('path', { d: 'M14 46h80M54 6v80', stroke: '#101211', 'stroke-width': 0.9 }),
+      charge({ 'data-part': 'charge-center', cx: 54, cy: 46, r: 6 }),
+    ]);
+    after.setAttribute('class', 'after-group');
+    after.append(
+      charge({ 'data-part': 'charge-moved', cx: 18, cy: 80, r: 6, display: 'none' }),
+      svgEl('g', { 'data-part': 'sound-wave', display: 'none', transform: 'translate(86, 72)' },
+        svgEl('path', { d: 'M2 6h3l4-4v12l-4-4H2z', fill: '#EC5A3A' }),
+        svgEl('path', { d: 'M12 4a4 4 0 0 1 0 8M15 2a7 7 0 0 1 0 12', fill: 'none', stroke: '#EC5A3A', 'stroke-width': 1.4 })
+      )
     );
     svg.append(before, centerRule, after);
-    return { svg, labels: ['Heavy vignette', 'Open view'] };
+    return { svg, labels: ['Game scope', 'Clean scope'] };
   }
 
   // no_shake

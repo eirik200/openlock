@@ -64,13 +64,13 @@ public static class Mods
 				new Choice("static", "Still (9 MB, older)")
 			})
 		}, "Aurora Night Sky by credible0844", "https://gamebanana.com/mods/708938"),
-		new ModDef("vindicta_scope", "Vindicta scope", "Visuals", "Clean scope without the black border and extra lines.", "gamebanana", new Option[1]
+		new ModDef("vindicta_scope", "Vindicta scope", "Visuals", "A plain thin cross instead of the spike, curves and smudged edge.", "gamebanana", new Option[1]
 		{
 			new Option("variant", "Parts", "choice", "scope", new Choice[3]
 			{
-				new Choice("scope", "Scope only"),
-				new Choice("circle_scope", "Scope + charge circle moved"),
-				new Choice("all", "Scope + charge circle + louder charge sound")
+				new Choice("scope", "Clean scope"),
+				new Choice("circle_scope", "Clean scope, charge circle bottom left"),
+				new Choice("all", "Clean scope, circle bottom left, louder sound")
 			})
 		}, "Cleaner Vindicta Scope by NickyNoo", "https://gamebanana.com/mods/672151"),
 		new ModDef("no_shake", "No screen shake", "Visuals", "Removes camera shake from abilities, ultimates and boss deaths.", "gamebanana", Array.Empty<Option>(), "NoCameraShake by Null .", "https://gamebanana.com/mods/735742"),
