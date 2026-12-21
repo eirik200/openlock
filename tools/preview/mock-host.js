@@ -6,6 +6,7 @@
 //   scenario = fresh | installed | pending | outdated | modsoff | notfound   (default fresh)
 //   slow     = milliseconds each apply step takes (default 350)
 //   fail     = 1 to make Apply fail with an error
+//   update   = 1 for a new OpenLock that is ready, 2 for one that has to be downloaded by hand
 //   wrongfolder = 1 to make the folder picker return a folder that isn't Deadlock
 //   autofind = 1 to make Find Deadlock find the game without opening the picker
 'use strict';
@@ -146,6 +147,7 @@
           sounds: fixture.sounds.map((s, i) => ({ ...s, wav: blip(Math.min(s.seconds, 0.4), 440 + i * 90) })),
           settings: null,
           status: status(),
+          version: '0.2.0',
         };
       case 'status': return status();
       case 'findGame': if (autoFind) found = true; return status();
@@ -185,6 +187,10 @@
         await sleep(200);
         return { url: m.Url, tint: m.Tint, animated: m.Animated };
       }
+      case 'checkUpdate':
+        await sleep(300);
+        return q.get('update') ? { version: '0.3.0', page: 'https://github.com/eirik200/openlock/releases/latest', ready: q.get('update') === '1' } : null;
+      case 'installUpdate': await sleep(1000); throw new Error('The fake host has nothing to restart.');
       case 'openAddons': return null;
       case 'openUrl': console.log('[mock] open', msg.url); return null;
       default: throw new Error('unknown command ' + msg.cmd);

@@ -44,6 +44,7 @@ internal static class SelfTest
 		try
 		{
 			failures += GameSelfTest.Run();
+			failures += await UpdaterSelfTest.Run(scratch);
 			Blocks();
 			GameInfo(Unpatched(File.ReadAllText(Game.GameInfo(gameDir))));
 			using HttpClient http = new HttpClient();

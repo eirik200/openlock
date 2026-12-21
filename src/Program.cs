@@ -50,10 +50,15 @@ internal static class Program
 			File.WriteAllText(Path.Combine(Previews.Root(args[1]), "heroes.json"), System.Text.Json.JsonSerializer.Serialize(Previews.Heroes(gameDir), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
 			return 0;
 		}
+		if (args.Length == 3 && args[0] == "--finish-update")
+		{
+			return Updater.Finish(args[1], args[2]);
+		}
 		try
 		{
-			AppWindow app = new AppWindow();
+			AppWindow app = new AppWindow(updated: args.Contains("--updated"));
 			app.Run();
+			Updater.HandOver();
 			return app.ExitCode;
 		}
 		catch (Exception ex)

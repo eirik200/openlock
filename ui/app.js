@@ -20,6 +20,7 @@ let waveCache = {};
 let status = {};
 let config = {};
 let busyNow = false;
+let update = null;    // a newer OpenLock: { version, page, ready }, until the player says Later
 let applying = false; // Apply is between its click and the end of its flow (plan, review dialog, run)
 let activeAudio = null;
 let playRaf = null;
@@ -289,7 +290,7 @@ const STATE_LABELS = {
   install: ['Will install', 'pending'],
   update: ['Will update', 'pending'],
   remove: ['Will remove', 'pending'],
-  outdated: ['Update ready: Apply to rebuild', 'outdated'],
+  outdated: ['Needs rebuild', 'outdated'],
 };
 
 // ------------------------------------------------------------------ original SVG diagrams
@@ -492,6 +493,14 @@ function iconPlay() {
   return s;
 }
 
+function iconRefresh() {
+  return svgEl('svg', { class: 'ico', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+    svgEl('path', {
+      d: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.5v2.8h-2.8',
+      fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'square',
+    }));
+}
+
 function iconAlert() {
   const s = svgEl('svg', { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', 'aria-hidden': 'true' });
   s.append(
@@ -500,6 +509,61 @@ function iconAlert() {
     svgEl('circle', { cx: 8, cy: 11.7, r: 0.9, fill: 'currentColor' })
   );
   return s;
+}
+
+/** The band above the cards that asks for a restart (a new OpenLock is ready) or, without one, for a rebuild of old mods. */
+function renderUpdateBand() {
+  const band = $('#updateBand');
+  const old = catalog.filter((d) => stateOf(d) === 'outdated');
+  // refresh() calls this on every click; screen readers would read an unchanged band out again.
+  const key = JSON.stringify([update, status.found, old.map((d) => d.id), applying]);
+  if (band.dataset.key === key) return;
+  band.dataset.key = key;
+  band.replaceChildren();
+  band.hidden = true;
+  const show = (role, title, text, ...buttons) => {
+    band.hidden = false;
+    band.dataset.kind = role;
+    band.append(
+      el('div', { class: 'alert-copy' }, iconRefresh(), el('strong', {}, title), el('span', {}, text)),
+      el('div', { class: 'alert-actions' }, ...buttons));
+  };
+  const open = (e) => { e.preventDefault(); call('openUrl', { url: update.page }); };
+  if (update) {
+    show('update', `OpenLock ${update.version} is ${update.ready ? 'ready' : 'out'}`,
+      update.ready
+        ? 'It is downloaded. Restart OpenLock to use it. Your mods and settings stay.'
+        : 'OpenLock can\u2019t replace itself in this folder, so download it from the release page.',
+      el('button', { class: 'small', onclick: () => { update = null; renderUpdateBand(); } }, 'Later'),
+      update.ready ? el('button', { class: 'small', onclick: open }, 'What\u2019s new') : null,
+      update.ready
+        ? el('button', { class: 'small signal-btn', 'data-role': 'update-now', onclick: installUpdate }, 'Restart OpenLock')
+        : el('button', { class: 'small signal-btn', onclick: open }, 'Open release page'));
+    return;
+  }
+  if (!status.found || !old.length) return;
+  const names = old.length > 3 ? [...old.slice(0, 2).map((d) => d.title), `${old.length - 2} more`] : old.map((d) => d.title);
+  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+  show('rebuild', old.length > 1 ? `${old.length} mods need a rebuild` : '1 mod needs a rebuild',
+    `${list} ${old.length > 1 ? 'were' : 'was'} made for an older Deadlock or by an older OpenLock.`,
+    el('button', { class: 'small signal-btn', 'data-role': 'rebuild', disabled: applying, onclick: apply }, 'Rebuild'));
+}
+
+async function installUpdate() {
+  if (busyNow || applying) return;
+  busy(true, 'Restarting OpenLock');
+  try {
+    await call('installUpdate'); // the window closes now and the new version opens
+  } catch (e) {
+    busy(false);
+    toast(e.message, 'error');
+  }
+}
+
+/** Runs once after start. No internet or no answer from GitHub is no reason to bother anyone. */
+async function checkUpdate() {
+  update = await call('checkUpdate').catch(() => null);
+  renderUpdateBand();
 }
 
 function renderGame() {
@@ -943,6 +1007,7 @@ function refresh() {
   $('#btnUndo').title = status.undo ? `Undo the last change: ${status.undo}` : 'Nothing to undo';
   $('#btnRemoveAll').disabled = !status.found || !Object.keys(status.installed || {}).length;
   $('#btnAddons').disabled = !status.found;
+  renderUpdateBand();
 }
 
 // ------------------------------------------------------------------ actions
@@ -1067,7 +1132,10 @@ window.addEventListener('resize', () => {
   renderGame();
   renderCards();
   loadPreviews();
-  if (status.notice) toast(status.notice, 'error');
+  if (init.updated) toast(`OpenLock is now ${init.version}.`, 'ok');
+  const problem = init.updateFailed || status.notice;
+  if (problem) toast(problem, 'error');
+  checkUpdate();
 })().catch((e) => toast(e.message, 'error'));
 
 // ------------------------------------------------------------------ theme toggle (System / Light / Dark)

@@ -386,6 +386,8 @@ h1 {
   border-color: var(--bad);
 }
 
+.alert-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
 .alert-copy {
   display: flex;
   align-items: center;

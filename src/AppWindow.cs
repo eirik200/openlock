@@ -39,6 +39,8 @@ internal sealed class AppWindow
 
 	private int busy;
 
+	private readonly bool updated;
+
 	/// <summary>Test mode: OPENLOCK_UITEST names a script that is loaded into the page to click through it.</summary>
 	private static readonly string? UiTestScript = Environment.GetEnvironmentVariable("OPENLOCK_UITEST");
 
@@ -50,8 +52,10 @@ internal sealed class AppWindow
 
 	private static string CacheDir => Path.Combine(Program.DataDir, "cache");
 
-	public AppWindow()
+	/// <param name="updated">This is the first start after OpenLock updated itself.</param>
+	public AppWindow(bool updated)
 	{
+		this.updated = updated;
 		http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLock/" + Program.Version);
 		gameDir = File.Exists(GameDirPath) && Game.IsGameDir(File.ReadAllText(GameDirPath).Trim()) ? File.ReadAllText(GameDirPath).Trim() : Game.Find();
 		Directory.CreateDirectory(Program.DataDir);
@@ -224,7 +228,10 @@ internal sealed class AppWindow
 						wav = sounds[v.Id]
 					}),
 					settings = LoadSettings(),
-					status = Status()
+					status = Status(),
+					version = Program.Version,
+					updated = updated,
+					updateFailed = Updater.TakeFailure()
 				},
 				"status" => Status(),
 				"findGame" => FindGame(),
@@ -249,12 +256,16 @@ internal sealed class AppWindow
 				"heroes" => Previews.Heroes(NeedGameDir()),
 				"heroModel" => Previews.ExportHero(NeedGameDir(), CacheDir, msg["hero"]?.GetValue<string>() ?? ""),
 				"openUrl" => Do(() => OpenExternal(msg["url"]?.GetValue<string>() ?? "")),
+				"checkUpdate" => await Updater.Check(http),
+				"installUpdate" => InstallUpdate(),
 				"testDone" when UiTestScript != null => Do(() =>
 				{
-					Console.WriteLine(msg["log"]?.GetValue<string>());
+					string log = msg["log"]?.GetValue<string>() ?? "";
+					Console.WriteLine(log);
 					ExitCode = msg["failures"]?.GetValue<int>() == 0 ? 0 : 1;
-					// Close after this reply has gone out.
-					Task.Delay(300).ContinueWith((Task _) => window.Close());
+					// After an update the app is a new process whose output and exit code the test can't see.
+					File.WriteAllText(Path.Combine(Program.DataDir, "uitest.txt"), "exit " + ExitCode + "\n" + log);
+					CloseSoon();
 				}),
 				_ => throw new ArgumentException("unknown command " + cmd),
 			};
@@ -274,6 +285,33 @@ internal sealed class AppWindow
 				error = ex.Message
 			});
 		}
+	}
+
+	/// <summary>Closes the window once the reply to the page has gone out.</summary>
+	private void CloseSoon()
+	{
+		Task.Delay(300).ContinueWith((Task _) => window.Close());
+	}
+
+	/// <summary>"Restart OpenLock": closes the window; Program then hands over to the downloaded version.</summary>
+	private object? InstallUpdate()
+	{
+		// Taken and never given back: no change may start while the window is closing.
+		if (Interlocked.Exchange(ref busy, 1) == 1)
+		{
+			throw new InvalidOperationException("Still working on the last change. Wait for it to finish, then try again.");
+		}
+		try
+		{
+			Updater.Prepare();
+		}
+		catch
+		{
+			Volatile.Write(ref busy, 0);
+			throw;
+		}
+		CloseSoon();
+		return null;
 	}
 
 	private static object? Do(Action a)

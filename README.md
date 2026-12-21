@@ -52,12 +52,19 @@ Needs WebKitGTK 4.1 to draw its window. Most desktops have it. If OpenLock tells
 
 Every sound has its own in-game volume: quiet, normal or loud. You can play any sound in the app before you apply it. The **Preview volume** slider only changes how loud OpenLock plays them, not the game.
 
+## Updates
+
+OpenLock looks for a new version when it starts and downloads it in the background. When it is ready, a bar at the top asks you to restart. Press **Restart OpenLock** and it comes back as the new version, with your mods and settings as they were. If a mod should be made again, because Deadlock changed or the new OpenLock makes it better, the bar offers **Rebuild**.
+
+Every download is checked against the checksum GitHub lists for it before it is used. If OpenLock sits in a folder it can't write to, it shows you the download page instead.
+
 ## Is this safe? Will I get banned?
 
 What OpenLock does:
 
 - It only adds files to `Deadlock/game/citadel/addons` and one line to `gameinfo.gi` that tells the game to read that folder. Other mod managers do the same.
 - It changes the look and sound on **your** PC only. Nobody else sees your colors. It doesn't touch the game's program files or its network traffic.
+- It only goes online for three things: to look for a new OpenLock on GitHub when it starts, to download the GameBanana mods you pick, and to open a link you click.
 - It never touches other mods. It keeps a SHA-256 hash of every file it wrote and only changes or deletes those. Your other mods stay as they are.
 - It saves a copy of `gameinfo.gi` as `gameinfo.gi.openlock-backup` before changing it.
 - **Remove all** and **Undo last change** put things back. If something still looks wrong, Steam's *Verify integrity of game files* restores `gameinfo.gi`.
@@ -71,7 +78,7 @@ What I can't promise: whether Valve will ever punish mods. I couldn't find a rul
 - Windows: `C:\Program Files (x86)\Steam\steamapps\common\Deadlock`
 - Linux and Steam Deck: `~/.local/share/Steam/steamapps/common/Deadlock`. The Flatpak version of Steam keeps it under `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`. A Steam library on an SD card or another drive has its own `steamapps/common/Deadlock`.
 
-**My mods disappeared after a game update.** Steam resets `gameinfo.gi` on every update. Open OpenLock and press **Apply** again (the button may say **Fix & Apply**). Mods built from your game files say "Update ready: Apply to rebuild" and are rebuilt then.
+**My mods disappeared after a game update.** Steam resets `gameinfo.gi` on every update. Open OpenLock and press **Apply** again (the button may say **Fix & Apply**). Mods built from your game files say "Needs rebuild" and are rebuilt then.
 
 **OpenLock says WebKitGTK is missing (Linux).** Install it, then start OpenLock again:
 
@@ -105,7 +112,7 @@ Remove all leaves the one `Game citadel/addons` line in `gameinfo.gi`. It is har
 - Mods go into `Deadlock/game/citadel/addons` as `pak50_dir.vpk` to `pak99_dir.vpk`. Lower numbers win in Deadlock, so mods from other managers keep priority.
 - OpenLock adds the `Game citadel/addons` line to `gameinfo.gi` and keeps the backup mentioned above. Steam resets this file on every game update. OpenLock notices and switches it back on at the next Apply.
 - **Undo last change** puts back what was installed before the last Apply or Remove all. The last 12 changes are kept.
-- Generated mods are rebuilt from your own game files on Apply, so OpenLock ships nothing from Valve. After a game update, or when a new OpenLock builds a mod better, their cards say "Update ready: Apply to rebuild".
+- Generated mods are rebuilt from your own game files on Apply, so OpenLock ships nothing from Valve. After a game update, or when a new OpenLock builds a mod better, their cards say "Needs rebuild" and OpenLock offers to do it.
 - GameBanana mods are downloaded straight from their authors' GameBanana pages when you apply them. OpenLock never re-hosts other people's work. Please like their mods there.
 - The 3D hero previews are made on your own PC from your own game files, the first time you look at a hero. Nothing from the game is included in OpenLock or sent anywhere.
 

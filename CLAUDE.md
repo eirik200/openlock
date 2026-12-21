@@ -13,6 +13,7 @@ The engine was recovered from the 0.1.0 release binary (MIT, see `LICENSE`) by d
   - `AppWindow.cs`: the Photino window. Serves `ui/` from embedded resources at `app://localhost/` and answers the UI's messages. `Serve` also maps `previews/...` to files in the cache dir (see Previews). Writes the embedded icon to the data dir for the window icon. WebView2 on Windows, WebKitGTK 4.1 on Linux.
   - `Game.cs`: finds Deadlock and patches `gameinfo.gi`. `Find()` searches Steam roots (Windows: HKCU/HKLM registry, Program Files, fixed drives; Linux: `~/.local/share/Steam`, `$XDG_DATA_HOME/Steam`, `~/.steam/*`, Flatpak, Snap, `~/Games`, and every mounted disk from `/proc/self/mounts`, which covers Steam Deck SD cards), each root's libraries from `libraryfolders.vdf`, and the install folder named in `appmanifest_1422450.acf`. `Resolve(picked)` turns any folder in or just above Deadlock (game, citadel, addons, common, steamapps, a library, a Steam folder) into the Deadlock folder; `NotDeadlock` is the message when it isn't one. Also reads the build id.
   - `Installer.cs`: plan / apply / remove all / undo. State, history and cache live in the data dir.
+  - `Updater.cs`: OpenLock updating itself (see below); `UpdaterSelfTest.cs` tests it against a pretend release.
   - `Mods.cs`: the mod catalog (13 mods) and how each one is built.
   - `Formats.cs`: Source 2 file surgery: solid-color BC7/BC3 textures, Panorama stylesheet `@define` edits, PCM16 sound swaps, material parameter edits (`SetMaterialParams`), resource block rebuilding.
   - `Recolor.cs`: the detail-keeping hero texture recolor (see below).
@@ -32,7 +33,7 @@ The engine was recovered from the 0.1.0 release binary (MIT, see `LICENSE`) by d
 
 ## How it works
 
-- **UI bridge.** JS sends `JSON.stringify({id, cmd, ...})` with `window.external.sendMessage`; C# replies `{id, ok, result}` or `{id, ok:false, error}`, and pushes `{event:"progress", text}` while working (`window.external.receiveMessage`). Strings only. Commands: `init`, `status`, `findGame` (search the Steam folders again), `pickGame` (folder picker, then `Game.Resolve`), `plan`, `apply`, `removeAll`, `undo`, `openAddons`, `heroes`, `heroModel`, `openUrl` (https only). One change runs at a time.
+- **UI bridge.** JS sends `JSON.stringify({id, cmd, ...})` with `window.external.sendMessage`; C# replies `{id, ok, result}` or `{id, ok:false, error}`, and pushes `{event:"progress", text}` while working (`window.external.receiveMessage`). Strings only. Commands: `init`, `status`, `findGame` (search the Steam folders again), `pickGame` (folder picker, then `Game.Resolve`), `plan`, `apply`, `removeAll`, `undo`, `openAddons`, `heroes`, `heroModel`, `checkUpdate`, `installUpdate`, `openUrl` (https only). One change runs at a time.
 - **Mod sources.** `generated`: built on Apply from the user's own `game/citadel/pak01_dir.vpk` (hero color, soul orbs, health bars, 6 sound mods), so nothing from Valve ships with the app. `gamebanana`: downloaded from the author's GameBanana page (API v11), cached as `cache/gb_<fileId>.zip`; the zip must hold exactly one `.vpk`.
 - **Install slots.** Each mod becomes `pak50_dir.vpk`…`pak99_dir.vpk` in `game/citadel/addons`. Lower numbers win in Deadlock, so other managers' mods keep priority. A slot is never taken if a foreign file sits there.
 - **Ownership.** `state.json` stores each written file's SHA-256 and a key `buildId|modId[.recipe]|options` (`Installer.KeyStart` + options). OpenLock only changes or deletes files whose hash still matches. A new build id marks generated mods "outdated", and so does a new `Mods.Recipe(id)`: raise that number whenever a mod's output changes for the same options, or people who update OpenLock keep the old file.
@@ -40,7 +41,16 @@ The engine was recovered from the 0.1.0 release binary (MIT, see `LICENSE`) by d
 - **state.json.** Written through a temp file; the copy before each save stays as `state.json.prev`. If it doesn't parse, `Load` keeps it as `state.json.bad`, carries on from `.prev` (or from nothing), rewrites a good `state.json` and puts a message in `status.notice` (the page toasts it at startup). Ownership is by file hash, so a lost or stale state only makes OpenLock leave more files alone (they count as other mods).
 - **Undo.** Every Apply / Remove all snapshots the current OpenLock files + state into `history/<timestamp>/`; the last 12 are kept.
 - **Data dir.** `%LOCALAPPDATA%\OpenLock` on Windows, `~/.local/share/OpenLock` on Linux, or `$OPENLOCK_DATA` if set: `settings.json`, `gamedir.txt`, `state.json`, `history/`, `cache/` (mod downloads and `cache/previews/`), `WebView2/`.
-- **Env switches.** `OPENLOCK_DEVTOOLS=1` turns on dev tools and Photino logging. `OPENLOCK_UITEST=<file>` injects that script into the page and lets it close the app with `call('testDone', {failures, log})`; used by the UI test only.
+- **Env switches.** `OPENLOCK_UPDATE_FEED=<url>` makes the updater read a pretend release (tests only). `OPENLOCK_DEVTOOLS=1` turns on dev tools and Photino logging. `OPENLOCK_UITEST=<file>` injects that script into the page and lets it close the app with `call('testDone', {failures, log})`; used by the UI test only.
+
+### Updating itself (`Updater.cs`)
+
+- After start the page calls `checkUpdate`: `releases/latest` of the repo on GitHub, compared with `Program.Version` (from the tag). A newer one is downloaded to `<data dir>/update/` and must match the SHA-256 `digest` GitHub lists for the file. Only links under this repo's `releases/download/` are accepted. No answer from GitHub stays silent; 404 means nothing is released yet.
+- The program file is never replaced while it runs (.NET still reads code from it). `installUpdate` unpacks the download and closes the window, `HandOver` starts the new version from the data folder with `--finish-update <program> <pid>`, and that one waits for the old one to exit, copies itself next to the program, renames it over it and starts it with `--updated`. If that fails the old version is still whole; it starts again and shows `update-failed.txt` once.
+- `Ready: false` means the player gets a link instead: the folder isn't writable, the checksum is missing or wrong, or the release has no file for this system. A build from source (no single file) never checks.
+- The release files must keep their names (`OpenLock.exe`, `OpenLock-linux-x64.tar.gz` with `OpenLock-linux-x64/OpenLock` in it), or older versions can't update.
+- **A `v*` tag reaches every player by itself.** Only tag what has been tried in the game.
+- `#updateBand` shows the restart question, or else the mods that need a rebuild (state `outdated`).
 
 ### Hero color mod (`hero_color`)
 
@@ -73,6 +83,7 @@ dotnet build -c Release
 bin/Release/net10.0/OpenLock --selftest [gameDir] [--net]
 dotnet publish -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/linux-x64
 tests/run-ui-test.sh <Deadlock folder> [OpenLock.dll] [main|firstrun|autofind]
+tests/update-test.py <published single-file OpenLock>
 node tools/preview/shoot.mjs --out shots
 bin/Release/net10.0/OpenLock --export-previews tools/preview/cache [gameDir]
 cd tools && node build-three.mjs
@@ -80,7 +91,8 @@ cd tools && node build-three.mjs
 
 - The self-test reads the real game files and writes only to a temp folder. `--net` also downloads two small GameBanana mods. Sections: block helpers, `gameinfo.gi`, every generated mod (including hero glow, which reads the materials back, and the detailed recolor, which decodes the output with TinyBCSharp and checks hue, brightness spread, alpha, the smallest size and the fallback image, and the matte surfaces), sound levels, preview files (hero list, Abrams export, idle pose, tint list, hidden parts, re-export, path escape), game detection on fake folder trees (`GameSelfTest.cs`), then the installer flow.
 - `run-ui-test.sh` builds a scratch game folder (archive symlinks, a symlink to `game/citadel/resource` for the hero names, a copied `gameinfo.gi` with mods off, a foreign `pak50`), waits for the hero preview and checks the picker lists 20+ heroes, then clicks through apply / undo / remove all and checks the foreign mod survives. It needs a display. The last argument runs one of the three tests, so they can run side by side with the self-test. On a KDE Wayland machine without one in reach, run it inside `dbus-run-session -- kwin_wayland --virtual --no-lockscreen --exit-with-session <script>`.
-- `shoot.mjs` scenarios: `fresh`, `installed`, `pending`, `outdated`, `modsoff`, `notfound`, plus `slow`, `fail=1`, `wrongfolder=1` and `autofind=1` URL switches (the last two act on the folder picker and Find Deadlock). Hooks the tests rely on: `#card-<id> [data-role=switch]`, `[data-role=pick-game]`, `#btnApply`, `#btnUndo`, `#btnRemoveAll`, `#btnAddons`, `dialog#review` (`#reviewOk`, `#reviewCancel`), `dialog#confirm` (`#confirmOk`), `#busy`, `#busyText`, `#toast`, `#hero-preview` (the picker), `[data-preview=hero_color]` (the 3D well, gets class `loading`).
+- `update-test.py` lets a real single-file build update itself from a server on this computer, through the window, and checks the file, the restart and the cleanup. GitHub runs it on Windows and Linux for every push; it needs no game.
+- `shoot.mjs` scenarios: `fresh`, `installed`, `pending`, `outdated`, `modsoff`, `notfound`, plus `slow`, `fail=1`, `wrongfolder=1` and `autofind=1` URL switches (the last two act on the folder picker and Find Deadlock), and `update=1` or `2` for the update bar. Hooks the tests rely on: `#card-<id> [data-role=switch]`, `[data-role=pick-game]`, `#btnApply`, `#btnUndo`, `#btnRemoveAll`, `#btnAddons`, `dialog#review` (`#reviewOk`, `#reviewCancel`), `dialog#confirm` (`#confirmOk`), `#busy`, `#busyText`, `#toast`, `#hero-preview` (the picker), `[data-preview=hero_color]` (the 3D well, gets class `loading`).
 - Never point a test at a real `addons` folder or `gameinfo.gi`. Use the self-test's scratch folder or `run-ui-test.sh`.
 
 ## Known gaps
