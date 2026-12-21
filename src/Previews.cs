@@ -33,7 +33,7 @@ public static class Previews
 	// Raise when the export changes. 2: only the parts the game shows by default.
 	private const int ExportFormat = 2;
 
-	/// <summary>Served under app://localhost/previews/.</summary>
+	/// <summary>Served under previews/ next to the page.</summary>
 	public const string UrlPrefix = "previews/";
 
 	// Plenty for a preview a few hundred pixels tall, and it keeps a hero around 15-20 MB on disk.

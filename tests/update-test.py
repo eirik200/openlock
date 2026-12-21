@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Updates a real single-file OpenLock from a pretend release on this computer.
 
-Usage: tests/update-test.py <published OpenLock or OpenLock.exe> [folder for a screenshot if it gets stuck (Windows)]
+Usage: tests/update-test.py <published OpenLock or OpenLock.exe> [folder for screenshots of the window (Windows)]
 
 Starts a copy of the program in a scratch folder, clicks "Restart OpenLock" in the window, and checks that the
 program file was replaced, that the new one opened by itself and that the download was cleaned up. Needs a display.
@@ -61,14 +61,16 @@ script.write_text('''
       return;
     }
     const toast = document.querySelector('#toast').textContent;
+    await sleep(SHOW); // long enough for a screenshot
     await call('checkUpdate');
     await call('testDone', { failures: 0, log: 'toast: ' + toast });
   } catch (e) { await call('testDone', { failures: 1, log: e.message }); }
 })();
-''')
+'''.replace('SHOW', '4000' if WINDOWS else '0'))
 env = dict(os.environ, OPENLOCK_DATA=str(data), OPENLOCK_UITEST=str(script),
            OPENLOCK_UPDATE_FEED=f'http://127.0.0.1:{server.server_port}/latest')
 failures = 0
+photos = []
 
 
 def check(ok, what):
@@ -77,18 +79,23 @@ def check(ok, what):
     print(('  ok   ' if ok else '  FAIL ') + what, flush=True)
 
 
+def photo():
+    """Windows only: what the screen shows now. A window that opens but stays blank passes no other check."""
+    if WINDOWS and len(sys.argv) > 2:
+        file = pathlib.Path(sys.argv[2]).resolve() / f'window-{len(photos)}.png'
+        photos.append(file)
+        subprocess.run(['powershell', '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; '
+                        '$b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; '
+                        '[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); '
+                        f"$i.Save('{file}')"])
+
+
 def report():
     """What the app was doing when it got stuck."""
     for file in sorted(p for p in scratch.rglob('*') if p.is_file() and 'WebView2' not in p.parts):
         print(f'  {file.relative_to(scratch)} {file.stat().st_size}')
         if file.suffix in ('.log', '.txt'):
             print(file.read_text(errors='replace'))
-    if WINDOWS and len(sys.argv) > 2:
-        subprocess.run(['powershell', '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; '
-                        '$b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; '
-                        '[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); '
-                        f"$i.Save('{pathlib.Path(sys.argv[2]).resolve() / 'stuck.png'}')"])
-        subprocess.run(['tasklist', '/v', '/fi', 'imagename eq OpenLock.exe'])
     sys.stdout.flush()
 
 
@@ -97,6 +104,7 @@ try:
     try:
         code = old.wait(75)
     except subprocess.TimeoutExpired:
+        photo()
         report()
         old.kill()
         code = 'none, it was still open after 75 seconds'
@@ -105,7 +113,8 @@ try:
     result = data / 'uitest.txt'
     deadline = time.time() + 45
     while not result.exists() and time.time() < deadline:
-        time.sleep(0.2)
+        photo()
+        time.sleep(0.5)
     time.sleep(1.5)  # the window closes just after it writes the result
     text = result.read_text() if result.exists() else 'nothing'
     check(text.startswith('exit 0') and 'OpenLock is now' in text, 'the new version opened by itself: ' + ' / '.join(text.split('\n')))

@@ -20,9 +20,12 @@ namespace OpenLock;
 /// </summary>
 internal sealed class AppWindow
 {
-	private const string Scheme = "app";
+	// WebView2 shows a blank window when the page itself has a custom scheme, so on Windows it is http://localhost/.
+	// WebKitGTK can't answer http requests itself, so there it has to be a custom one. No server runs either way:
+	// the web view asks Serve for every file.
+	private static readonly string Scheme = OperatingSystem.IsWindows() ? "http" : "app";
 
-	private const string Origin = "app://localhost/";
+	private static readonly string Origin = Scheme + "://localhost/";
 
 	private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 

@@ -47,10 +47,10 @@ jobs:
             python tests/update-test.py dist/OpenLock.exe .
           fi
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always() && matrix.rid == 'win-x64'
         with:
-          name: stuck-${{ matrix.rid }}
-          path: stuck.png
+          name: screenshots-${{ matrix.rid }}
+          path: window-*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
