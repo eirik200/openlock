@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Updates a real single-file OpenLock from a pretend release on this computer.
 
-Usage: tests/update-test.py <published OpenLock or OpenLock.exe>
+Usage: tests/update-test.py <published OpenLock or OpenLock.exe> [folder for a screenshot if it gets stuck (Windows)]
 
 Starts a copy of the program in a scratch folder, clicks "Restart OpenLock" in the window, and checks that the
 program file was replaced, that the new one opened by itself and that the download was cleaned up. Needs a display.
@@ -53,7 +53,7 @@ script = scratch / 'click.js'
 script.write_text('''
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const wait = async (what, test) => { for (let i = 0; i < 600; i++) { const v = test(); if (v) return v; await sleep(100); } throw new Error('waited too long for ' + what); };
+  const wait = async (what, test) => { for (let i = 0; i < 300; i++) { const v = test(); if (v) return v; await sleep(100); } throw new Error('waited too long for ' + what); };
   try {
     await wait('the cards', () => document.querySelector('.card, [id^=card-]'));
     if (!(await call('init')).updated) {
@@ -77,13 +77,33 @@ def check(ok, what):
     print(('  ok   ' if ok else '  FAIL ') + what, flush=True)
 
 
+def report():
+    """What the app was doing when it got stuck."""
+    for file in sorted(p for p in scratch.rglob('*') if p.is_file() and 'WebView2' not in p.parts):
+        print(f'  {file.relative_to(scratch)} {file.stat().st_size}')
+        if file.suffix in ('.log', '.txt'):
+            print(file.read_text(errors='replace'))
+    if WINDOWS and len(sys.argv) > 2:
+        subprocess.run(['powershell', '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; '
+                        '$b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; '
+                        '[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); '
+                        f"$i.Save('{pathlib.Path(sys.argv[2]).resolve() / 'stuck.png'}')"])
+        subprocess.run(['tasklist', '/v', '/fi', 'imagename eq OpenLock.exe'])
+    sys.stdout.flush()
+
+
 try:
     old = subprocess.Popen([str(app)], env=env)
-    code = old.wait(120)
+    try:
+        code = old.wait(75)
+    except subprocess.TimeoutExpired:
+        report()
+        old.kill()
+        code = 'none, it was still open after 75 seconds'
     (data / 'updated').touch()
     check(code == 0, f'the old version closed by itself after Restart OpenLock (exit {code})')
     result = data / 'uitest.txt'
-    deadline = time.time() + 90
+    deadline = time.time() + 45
     while not result.exists() and time.time() < deadline:
         time.sleep(0.2)
     time.sleep(1.5)  # the window closes just after it writes the result

@@ -48,13 +48,14 @@ refresh
 
 echo "OpenLock is installed. Find it in your app menu (Games), or run: $APP/OpenLock"
 
-# The window needs WebKitGTK 4.1. Warn now, so the first start doesn't come as a surprise.
+# The window needs WebKitGTK 4.1 and libnotify. Warn now, so the first start doesn't come as a surprise.
 LDCONFIG=$(command -v ldconfig 2>/dev/null || echo /sbin/ldconfig)
-if [ -x "$LDCONFIG" ] && ! "$LDCONFIG" -p 2>/dev/null | grep -q 'libwebkit2gtk-4\.1'; then
+LIBS=$([ -x "$LDCONFIG" ] && "$LDCONFIG" -p 2>/dev/null || true)
+if [ -n "$LIBS" ] && ! { echo "$LIBS" | grep -q 'libwebkit2gtk-4\.1' && echo "$LIBS" | grep -q 'libnotify\.so\.4'; }; then
   echo
-  echo "One more thing: OpenLock needs WebKitGTK 4.1 and this system doesn't seem to have it. Install it:"
-  echo "  Arch, Manjaro:   sudo pacman -S webkit2gtk-4.1"
-  echo "  Debian, Ubuntu:  sudo apt install libwebkit2gtk-4.1-0"
-  echo "  Fedora:          sudo dnf install webkit2gtk4.1"
-  echo "  openSUSE:        sudo zypper install libwebkit2gtk-4_1-0"
+  echo "One more thing: OpenLock needs WebKitGTK 4.1 and libnotify, and this system doesn't seem to have both. Install them:"
+  echo "  Arch, Manjaro:   sudo pacman -S webkit2gtk-4.1 libnotify"
+  echo "  Debian, Ubuntu:  sudo apt install libwebkit2gtk-4.1-0 libnotify4"
+  echo "  Fedora:          sudo dnf install webkit2gtk4.1 libnotify"
+  echo "  openSUSE:        sudo zypper install libwebkit2gtk-4_1-0 libnotify4"
 fi

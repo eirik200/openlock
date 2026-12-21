@@ -34,17 +34,24 @@ jobs:
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
             -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist "${version[@]}"
       # Opens the real window, updates from a pretend release and checks that the new version starts by itself.
+      # On Linux it installs only what the README tells players to install, so a missing library shows up here.
       # A broken updater can't be fixed by an update, so this has to pass before anything is released.
       - name: Test the self-update
         timeout-minutes: 6
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
-            sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 xvfb xauth
+            sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 libnotify4 xvfb xauth
             xvfb-run python3 tests/update-test.py dist/OpenLock
           else
-            python tests/update-test.py dist/OpenLock.exe
+            python tests/update-test.py dist/OpenLock.exe .
           fi
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: stuck-${{ matrix.rid }}
+          path: stuck.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: OpenLock-${{ matrix.rid }}

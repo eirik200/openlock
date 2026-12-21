@@ -34,7 +34,7 @@ Needs Windows 10 or 11, 64-bit.
 
 On the Steam Deck, do this in desktop mode (press the **Steam** button, choose **Power**, then **Switch to Desktop**) and use Konsole for step 2. Deadlock runs through Proton there, and Proton reads the mods from the same `addons` folder. I haven't tested OpenLock on a Steam Deck yet.
 
-Needs WebKitGTK 4.1 to draw its window. Most desktops have it. If OpenLock tells you it is missing, see [Troubleshooting](#troubleshooting).
+Needs WebKitGTK 4.1 and libnotify to draw its window. Most desktops have both. If OpenLock tells you one is missing, see [Troubleshooting](#troubleshooting).
 
 ## What the mods do
 
@@ -80,12 +80,12 @@ What I can't promise: whether Valve will ever punish mods. I couldn't find a rul
 
 **My mods disappeared after a game update.** Steam resets `gameinfo.gi` on every update. Open OpenLock and press **Apply** again (the button may say **Fix & Apply**). Mods built from your game files say "Needs rebuild" and are rebuilt then.
 
-**OpenLock says WebKitGTK is missing (Linux).** Install it, then start OpenLock again:
+**OpenLock says WebKitGTK or libnotify is missing (Linux).** Install them, then start OpenLock again:
 
-- Arch, Manjaro: `sudo pacman -S webkit2gtk-4.1`
-- Debian, Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`
-- Fedora: `sudo dnf install webkit2gtk4.1`
-- openSUSE: `sudo zypper install libwebkit2gtk-4_1-0`
+- Arch, Manjaro: `sudo pacman -S webkit2gtk-4.1 libnotify`
+- Debian, Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libnotify4`
+- Fedora: `sudo dnf install webkit2gtk4.1 libnotify`
+- openSUSE: `sudo zypper install libwebkit2gtk-4_1-0 libnotify4`
 
 The Steam Deck's system partition is read-only, so installing packages there is awkward. If you need to, ask on the [issues page](https://github.com/eirik200/openlock/issues) and say which SteamOS version you have.
 
@@ -133,7 +133,7 @@ Settings, download cache and undo history live in `%LOCALAPPDATA%\OpenLock` on W
 
 ## Build from source
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and, on Linux, WebKitGTK 4.1. Both platforms build from the same code.
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and, on Linux, WebKitGTK 4.1 and libnotify. Both platforms build from the same code.
 
 ```
 dotnet build -c Release
