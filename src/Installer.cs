@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OpenLock;
@@ -32,24 +33,91 @@ public sealed class Installer(string gameDir, string dataDir)
 
 	private string AddonsDir => Game.Addons(gameDir);
 
+	private string PrevStatePath => StatePath + ".prev";
+
+	/// <summary>Set when state.json was unreadable and had to be set aside; shown once to the player (see <see cref="TakeNotice"/>).</summary>
+	private static string? stateNotice;
+
+	public static string? TakeNotice()
+	{
+		return Interlocked.Exchange(ref stateNotice, null);
+	}
+
 	public State Load()
 	{
 		if (!File.Exists(StatePath))
 		{
 			return new State();
 		}
-		return JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) ?? new State();
+		try
+		{
+			return Read(StatePath);
+		}
+		catch (JsonException)
+		{
+			return Recover();
+		}
+	}
+
+	private static State Read(string path)
+	{
+		return JsonSerializer.Deserialize<State>(File.ReadAllText(path)) ?? throw new JsonException("state is empty");
+	}
+
+	/// <summary>
+	/// state.json is corrupt: keep the bad file as state.json.bad and carry on from the last good copy (state.json.prev),
+	/// or from nothing. Ownership is checked by file hash everywhere, so a stale or empty state can only make OpenLock
+	/// leave more files alone (they count as other mods), never touch a file that isn't its own.
+	/// </summary>
+	private State Recover()
+	{
+		File.Copy(StatePath, StatePath + ".bad", overwrite: true);
+		State state;
+		string message;
+		try
+		{
+			state = Read(PrevStatePath);
+			message = "OpenLock's record of its mods (state.json) was damaged. It went back to the last good copy; the damaged file is kept as state.json.bad.";
+		}
+		catch (Exception ex) when (ex is JsonException or IOException)
+		{
+			state = new State();
+			message = "OpenLock's record of its mods (state.json) was damaged and has been reset; the damaged file is kept as state.json.bad. Mod files OpenLock installed before are now treated as other mods and left alone.";
+		}
+		Commit(state);
+		Interlocked.Exchange(ref stateNotice, message);
+		return state;
 	}
 
 	private void Save(State s)
 	{
 		Directory.CreateDirectory(dataDir);
-		File.WriteAllText(StatePath, JsonSerializer.Serialize(s, Json));
+		if (File.Exists(StatePath))
+		{
+			File.Copy(StatePath, PrevStatePath, overwrite: true);
+		}
+		Commit(s);
+	}
+
+	/// <summary>Writes state.json through a temp file, so a crash mid-write leaves the old file whole.</summary>
+	private void Commit(State s)
+	{
+		Directory.CreateDirectory(dataDir);
+		string text = StatePath + ".tmp";
+		File.WriteAllText(text, JsonSerializer.Serialize(s, Json));
+		File.Move(text, StatePath, overwrite: true);
+	}
+
+	/// <summary>The part of a mod's key that changes when the game updates or OpenLock starts building that mod differently.</summary>
+	public string KeyStart(string id)
+	{
+		int recipe = Mods.Recipe(id);
+		return $"{Game.BuildId(gameDir)}|{id}{(recipe > 1 ? "." + recipe : "")}|";
 	}
 
 	public string KeyFor(string id, SortedDictionary<string, string> options)
 	{
-		return $"{Game.BuildId(gameDir)}|{id}|{string.Join(";", options.Select((KeyValuePair<string, string> kv) => kv.Key + "=" + kv.Value))}";
+		return $"{KeyStart(id)}{string.Join(";", options.Select((KeyValuePair<string, string> kv) => kv.Key + "=" + kv.Value))}";
 	}
 
 	public static string Sha256(string path)
@@ -77,10 +145,12 @@ public sealed class Installer(string gameDir, string dataDir)
 	{
 		State state = Load();
 		List<PlanStep> list = new List<PlanStep>();
+		bool anyOn = false;
 		ModDef[] catalog = Mods.Catalog;
 		foreach (ModDef modDef in catalog)
 		{
 			bool num = wanted.TryGetValue(modDef.Id, out Wanted value) && value.On;
+			anyOn |= num;
 			state.Mods.TryGetValue(modDef.Id, out Installed value2);
 			if (num)
 			{
@@ -99,7 +169,9 @@ public sealed class Installer(string gameDir, string dataDir)
 				list.Add(new PlanStep(modDef.Id, modDef.Title, "remove", value2.File));
 			}
 		}
-		if (list.Any((PlanStep s) => s.Action != "remove") && !AddonsEnabled())
+		// Any mod that is wanted on needs the addons folder switched on, even if its files are already up to date
+		// (Steam's "Verify integrity" resets gameinfo.gi without touching the mods).
+		if (anyOn && !AddonsEnabled())
 		{
 			HashSet<string> ours = state.Mods.Values.Select((Installed m) => m.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			int num2 = (Directory.Exists(AddonsDir) ? Directory.GetFiles(AddonsDir, "*.vpk").Select(Path.GetFileName).Count((string f) => !ours.Contains(f)) : 0);
@@ -170,7 +242,7 @@ public sealed class Installer(string gameDir, string dataDir)
 				return text;
 			}
 		}
-		throw new IOException($"No free slot between pak{50} and pak{99} in the addons folder.");
+		throw new IOException($"No free slot between pak{50} and pak{99} in the addons folder. Delete some mod files from that folder and try again.");
 	}
 
 	private void DeleteOurs(Installed i)
@@ -290,7 +362,7 @@ public sealed class Installer(string gameDir, string dataDir)
 				string text3 = Path.Combine(AddonsDir, installed.File);
 				if (File.Exists(text3))
 				{
-					throw new IOException(installed.File + " is now used by another mod, so OpenLock can't put its old file back.");
+					throw new IOException(installed.File + " is now used by another mod, so OpenLock can't put its old file back. Remove or move the other mod, then undo again.");
 				}
 				File.Copy(text2, text3);
 				state2.Mods[key] = installed;

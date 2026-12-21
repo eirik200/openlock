@@ -36,7 +36,7 @@ public sealed class BuildContext(string gameDir, string cacheDir, HttpClient htt
 
 	public byte[] Read(string path)
 	{
-		PackageEntry entry = Pak.FindEntry(path) ?? throw new FileNotFoundException(path + " is not in this Deadlock version; OpenLock needs an update for it.");
+		PackageEntry entry = Pak.FindEntry(path) ?? throw new FileNotFoundException("Can't find " + path + " in this Deadlock version. OpenLock needs an update for it.");
 		Pak.ReadEntry(entry, out byte[] output);
 		return output;
 	}

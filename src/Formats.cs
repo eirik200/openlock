@@ -22,7 +22,7 @@ public static class Formats
 			string text = hex.Trim().TrimStart('#');
 			if (!Regex.IsMatch(text, "^[0-9a-fA-F]{6}$"))
 			{
-				throw new FormatException("Not a color: " + hex);
+				throw new FormatException("Not a color: " + hex + ". Use a hex color such as #00E5FF.");
 			}
 			return new Rgba(Convert.ToByte(text.Substring(0, 2), 16), Convert.ToByte(text.Substring(2, 2), 16), Convert.ToByte(text.Substring(4, 2), 16));
 		}
@@ -45,16 +45,16 @@ public static class Formats
 		public SolidTexture(byte[] vtexC)
 		{
 			using Resource resource = Load(vtexC, "template.vtex_c");
-			Texture texture = (resource.DataBlock as Texture) ?? throw new InvalidDataException("template is not a texture");
+			Texture texture = (resource.DataBlock as Texture) ?? throw new InvalidDataException("OpenLock can't read the game's default texture. The game changed and OpenLock needs an update.");
 			if (texture.Width != 4 || texture.Height != 4 || texture.NumMipLevels != 1 || texture.Format != VTexFormat.BC7)
 			{
-				throw new InvalidDataException($"template texture must be 4x4 BC7 with one mip, got {texture.Width}x{texture.Height} {texture.Format} mips={texture.NumMipLevels}");
+				throw new InvalidDataException($"The game's default texture has an unexpected format ({texture.Width}x{texture.Height} {texture.Format}, {texture.NumMipLevels} mips). The game changed and OpenLock needs an update.");
 			}
 			template = vtexC;
 			pixelOffset = (int)resource.FileSize;
 			if (vtexC.Length - pixelOffset != 16)
 			{
-				throw new InvalidDataException("template texture has unexpected pixel data size");
+				throw new InvalidDataException("The game's default texture has an unexpected pixel size. The game changed and OpenLock needs an update.");
 			}
 			int offset = (int)texture.Offset;
 			reflectivityOffset = offset + 4;
@@ -74,7 +74,7 @@ public static class Formats
 			}
 			if (fallbackSize % 16 != 0)
 			{
-				throw new InvalidDataException("template fallback data has unexpected size");
+				throw new InvalidDataException("The game's default texture has unexpected fallback data. The game changed and OpenLock needs an update.");
 			}
 		}
 
@@ -208,10 +208,10 @@ public static class Formats
 	public static byte[] MakeSound(byte[] templateVsndC, short[] pcm, int sampleRate)
 	{
 		using Resource resource = Load(templateVsndC, "template.vsnd_c");
-		BinaryKV3 binaryKV = (resource.GetBlockByType(BlockType.CTRL) as BinaryKV3) ?? throw new InvalidDataException("sound file has no CTRL block (unsupported sound format)");
+		BinaryKV3 binaryKV = (resource.GetBlockByType(BlockType.CTRL) as BinaryKV3) ?? throw new InvalidDataException("This sound file has a format OpenLock can't read (no CTRL block). The game changed and OpenLock needs an update.");
 		if (!binaryKV.Data.Root.TryGetValue("m_vSound", out KVObject child))
 		{
-			throw new InvalidDataException("sound file has no m_vSound");
+			throw new InvalidDataException("This sound file has no m_vSound block. The game changed and OpenLock needs an update.");
 		}
 		SetNumber(child, "m_nRate", sampleRate);
 		child["m_nFormat"] = new KVObject("PCM16");
@@ -252,10 +252,58 @@ public static class Formats
 		};
 	}
 
+	/// <summary>
+	/// Sets material parameters in a compiled material (vmat_c): int params such as F_ combos,
+	/// float params and 4-number vector params. Missing ones are added, existing ones overwritten.
+	/// </summary>
+	public static byte[] SetMaterialParams(byte[] vmatC, string name, IReadOnlyDictionary<string, long> ints, IReadOnlyDictionary<string, double> floats, IReadOnlyDictionary<string, double[]> vectors)
+	{
+		using Resource resource = Load(vmatC, name);
+		Material material = (resource.DataBlock as Material) ?? throw new InvalidDataException(name + " is not a material. The game changed and OpenLock needs an update.");
+		KVObject root = material.Data;
+		PutParams(root, "m_intParams", "m_nValue", ints, (long v) => new KVObject(v));
+		PutParams(root, "m_floatParams", "m_flValue", floats, (double v) => new KVObject(v));
+		PutParams(root, "m_vectorParams", "m_value", vectors, (double[] v) => KVObject.Array(v.Select((double x) => new KVObject(x))));
+		using MemoryStream memoryStream = new MemoryStream();
+		material.Serialize(memoryStream);
+		return RebuildResource(vmatC, resource, new Dictionary<string, byte[]> { ["DATA"] = memoryStream.ToArray() }, vmatC.AsSpan((int)resource.FileSize));
+	}
+
+	private static void PutParams<T>(KVObject root, string list, string field, IReadOnlyDictionary<string, T> values, Func<T, KVObject> make)
+	{
+		if (!root.TryGetValue(list, out KVObject? array) || !array.IsArray)
+		{
+			throw new InvalidDataException("Material has no " + list + ". The game changed and OpenLock needs an update.");
+		}
+		foreach (KeyValuePair<string, T> pair in values)
+		{
+			KVObject? entry = null;
+			for (int i = 0; i < array.Count; i++)
+			{
+				if (array[i].TryGetValue("m_name", out KVObject? n) && n.ToString() == pair.Key)
+				{
+					entry = array[i];
+					break;
+				}
+			}
+			if (entry == null)
+			{
+				entry = KVObject.Collection();
+				entry.Add("m_name", new KVObject(pair.Key));
+				entry.Add(field, make(pair.Value));
+				array.Add(entry);
+			}
+			else
+			{
+				entry[field] = make(pair.Value);
+			}
+		}
+	}
+
 	public static byte[] SetStyleDefines(byte[] vcssC, IReadOnlyDictionary<string, string> defines)
 	{
 		using Resource resource = Load(vcssC, "style.vcss_c");
-		Panorama panorama = (resource.DataBlock as Panorama) ?? throw new InvalidDataException("not a Panorama stylesheet");
+		Panorama panorama = (resource.DataBlock as Panorama) ?? throw new InvalidDataException("This game file isn't a Panorama stylesheet any more. The game changed and OpenLock needs an update.");
 		string text = Encoding.UTF8.GetString(panorama.Data);
 		foreach (KeyValuePair<string, string> define in defines)
 		{
@@ -263,7 +311,7 @@ public static class Formats
 			Regex regex = new Regex("(@define\\s+" + Regex.Escape(text4) + "\\s*:\\s*)[^;]+;");
 			if (!regex.IsMatch(text))
 			{
-				throw new InvalidDataException("stylesheet has no @define " + text4 + "; the game changed and OpenLock needs an update");
+				throw new InvalidDataException("The game's stylesheet has no @define " + text4 + ". The game changed and OpenLock needs an update.");
 			}
 			text = regex.Replace(text, (Match m) => m.Groups[1].Value + value + ";", 1);
 		}

@@ -1,36 +1,41 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- WinExe: no console window on Windows. On Linux and macOS it is a normal executable. -->
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
-    <PlatformTarget>x64</PlatformTarget>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>OpenLock</RootNamespace>
-    <!-- Lets the Windows build compile on Linux too. -->
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
 
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>OpenLock</Company>
     <Product>OpenLock</Product>
     <Description>Free, open-source mod picker for Deadlock</Description>
+    <ApplicationIcon>assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="ui/index.html" LogicalName="ui/index.html" />
-    <EmbeddedResource Include="ui/app.css" LogicalName="ui/app.css" />
-    <EmbeddedResource Include="ui/app.js" LogicalName="ui/app.js" />
+    <EmbeddedResource Include="ui/**/*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/icon-256.png" LogicalName="icon-256.png" />
+    <EmbeddedResource Include="assets/icon.ico" LogicalName="icon.ico" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
     <PackageReference Include="ValveResourceFormat" Version="20.1.7467" />
     <PackageReference Include="ValvePak" Version="7.2.0.221" />
     <PackageReference Include="ValveKeyValue" Version="0.70.0.499" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.10" />
     <PackageReference Include="TinyBCSharp" Version="0.1.2" />
   </ItemGroup>
+
+  <!-- Some native packages ship debug symbols (libSkiaSharp.pdb is 89 MB); keep them out of releases. -->
+  <Target Name="DropNativeSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -1,0 +1,583 @@
+{
+  "catalog": [
+    {
+      "id": "hero_color",
+      "title": "Hero color",
+      "group": "Colors",
+      "blurb": "One color on every hero model, so heroes stand out from the map.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "#00E5FF",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "look",
+          "label": "Look",
+          "kind": "choice",
+          "default": "detail",
+          "choices": [
+            {
+              "id": "detail",
+              "label": "Keep the model\u0027s detail"
+            },
+            {
+              "id": "flat",
+              "label": "One flat color"
+            }
+          ],
+          "showIf": null
+        },
+        {
+          "key": "glow",
+          "label": "Glow",
+          "kind": "choice",
+          "default": "soft",
+          "choices": [
+            {
+              "id": "off",
+              "label": "None, lit by the map"
+            },
+            {
+              "id": "soft",
+              "label": "Soft"
+            },
+            {
+              "id": "strong",
+              "label": "Strong"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": "Hair, glass and other see-through parts keep their normal look."
+    },
+    {
+      "id": "soul_orbs",
+      "title": "Soul orbs",
+      "group": "Colors",
+      "blurb": "Soul orbs in one color, or one color per team.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "color",
+          "label": "Orb color",
+          "kind": "color",
+          "default": "#FF2BD6",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "perTeam",
+          "label": "Different color for enemy orbs",
+          "kind": "toggle",
+          "default": "false",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "enemy",
+          "label": "Enemy orb color",
+          "kind": "color",
+          "default": "#FF8A00",
+          "choices": null,
+          "showIf": "perTeam"
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": "Changes the orb itself; its glow trail keeps the game\u0027s colors."
+    },
+    {
+      "id": "health_bars",
+      "title": "Health bars",
+      "group": "Colors",
+      "blurb": "Your colors for ally and enemy health bars above their heads.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "ally",
+          "label": "Ally",
+          "kind": "color",
+          "default": "#3CFF6B",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "enemy",
+          "label": "Enemy",
+          "kind": "color",
+          "default": "#FF3B3B",
+          "choices": null,
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "map_textures",
+      "title": "Map textures",
+      "group": "Visuals",
+      "blurb": "Simple, flat surfaces with less visual noise. Also helps FPS.",
+      "source": "gamebanana",
+      "options": [
+        {
+          "key": "variant",
+          "label": "Style",
+          "kind": "choice",
+          "default": "classic",
+          "choices": [
+            {
+              "id": "classic",
+              "label": "Classic colors"
+            },
+            {
+              "id": "vibrant",
+              "label": "Vibrant colors"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": "Potato Lock by abuzitin2000",
+      "creditUrl": "https://gamebanana.com/mods/692484",
+      "note": null
+    },
+    {
+      "id": "sky",
+      "title": "Night sky",
+      "group": "Visuals",
+      "blurb": "A starry aurora sky over the city.",
+      "source": "gamebanana",
+      "options": [
+        {
+          "key": "variant",
+          "label": "Version",
+          "kind": "choice",
+          "default": "animated",
+          "choices": [
+            {
+              "id": "animated",
+              "label": "Animated (150 MB download)"
+            },
+            {
+              "id": "static",
+              "label": "Still (9 MB, older)"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": "Aurora Night Sky by credible0844",
+      "creditUrl": "https://gamebanana.com/mods/708938",
+      "note": null
+    },
+    {
+      "id": "vindicta_scope",
+      "title": "Vindicta scope",
+      "group": "Visuals",
+      "blurb": "Clean scope without the black border and extra lines.",
+      "source": "gamebanana",
+      "options": [
+        {
+          "key": "variant",
+          "label": "Parts",
+          "kind": "choice",
+          "default": "scope",
+          "choices": [
+            {
+              "id": "scope",
+              "label": "Scope only"
+            },
+            {
+              "id": "circle_scope",
+              "label": "Scope \u002B charge circle moved"
+            },
+            {
+              "id": "all",
+              "label": "Scope \u002B charge circle \u002B louder charge sound"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": "Cleaner Vindicta Scope by NickyNoo",
+      "creditUrl": "https://gamebanana.com/mods/672151",
+      "note": null
+    },
+    {
+      "id": "no_shake",
+      "title": "No screen shake",
+      "group": "Visuals",
+      "blurb": "Removes camera shake from abilities, ultimates and boss deaths.",
+      "source": "gamebanana",
+      "options": [],
+      "credit": "NoCameraShake by Null .",
+      "creditUrl": "https://gamebanana.com/mods/735742",
+      "note": null
+    },
+    {
+      "id": "hit_sounds",
+      "title": "Hit sounds",
+      "group": "Sounds",
+      "blurb": "Your hits play these. Getting hit doesn\u0027t.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "body",
+          "label": "Body shot",
+          "kind": "sound",
+          "default": "clink",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "bodyVolume",
+          "label": "Body shot volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        },
+        {
+          "key": "head",
+          "label": "Headshot",
+          "kind": "sound",
+          "default": "glass",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "headVolume",
+          "label": "Headshot volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "level_up",
+      "title": "Level up",
+      "group": "Sounds",
+      "blurb": "Plays when you get an ability point.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": "chime",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "wall_jump",
+      "title": "Wall jump",
+      "group": "Sounds",
+      "blurb": "Plays on every wall jump.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": "pop",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "loud",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "wood_crates",
+      "title": "Wooden crates",
+      "group": "Sounds",
+      "blurb": "Plays when a wooden crate breaks.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": "wood",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "heavy_crates",
+      "title": "Heavy crates",
+      "group": "Sounds",
+      "blurb": "Plays when a charged melee breaks a heavy crate.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": "thud",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    },
+    {
+      "id": "golden_statues",
+      "title": "Golden statues",
+      "group": "Sounds",
+      "blurb": "Plays when you break a golden statue.",
+      "source": "generated",
+      "options": [
+        {
+          "key": "sound",
+          "label": "Sound",
+          "kind": "sound",
+          "default": "coin",
+          "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        }
+      ],
+      "credit": null,
+      "creditUrl": null,
+      "note": null
+    }
+  ],
+  "sounds": [
+    {
+      "id": "clink",
+      "name": "Clink",
+      "description": "Bright tap on a ceramic cup",
+      "seconds": 0.34997732426303857
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "description": "Short shatter with a sparkly tail",
+      "seconds": 0.45
+    },
+    {
+      "id": "tick",
+      "name": "Tick",
+      "description": "Dry, tiny click",
+      "seconds": 0.08
+    },
+    {
+      "id": "pop",
+      "name": "Pop",
+      "description": "Bubble pop",
+      "seconds": 0.12
+    },
+    {
+      "id": "bell",
+      "name": "Bell",
+      "description": "Small metal bell",
+      "seconds": 0.9
+    },
+    {
+      "id": "coin",
+      "name": "Coin",
+      "description": "Two-note 8-bit pickup",
+      "seconds": 0.32
+    },
+    {
+      "id": "blip",
+      "name": "Blip",
+      "description": "One short 8-bit beep",
+      "seconds": 0.07
+    },
+    {
+      "id": "laser",
+      "name": "Laser",
+      "description": "Falling arcade zap",
+      "seconds": 0.18
+    },
+    {
+      "id": "wood",
+      "name": "Wood block",
+      "description": "Hollow knock",
+      "seconds": 0.15
+    },
+    {
+      "id": "thud",
+      "name": "Thud",
+      "description": "Soft low punch",
+      "seconds": 0.28
+    },
+    {
+      "id": "chime",
+      "name": "Chime",
+      "description": "Three rising notes",
+      "seconds": 0.75
+    },
+    {
+      "id": "zap",
+      "name": "Zap",
+      "description": "Electric buzz",
+      "seconds": 0.2
+    },
+    {
+      "id": "drop",
+      "name": "Drop",
+      "description": "Water drop",
+      "seconds": 0.18
+    }
+  ]
+}

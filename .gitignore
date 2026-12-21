@@ -4,3 +4,7 @@ dist/
 .vs/
 *.user
 *.zip
+.design/
+node_modules/
+shots/
+tools/preview/cache/

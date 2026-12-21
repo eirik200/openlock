@@ -7,7 +7,25 @@ namespace OpenLock;
 
 public static class Synth
 {
-	public sealed record Voice(string Id, string Name, string Description, Func<short[]> Render);
+	/// <summary>One sound; <paramref name="Samples"/> gives it at full scale (-1 to 1).</summary>
+	public sealed record Voice(string Id, string Name, string Description, Func<double[]> Samples)
+	{
+		public short[] Render(double level = 1.0)
+		{
+			return Samples().Select((double v) => (short)Math.Round(v * level * 32767.0)).ToArray();
+		}
+	}
+
+	/// <summary>How loud a sound is written into the mod, as a share of full scale. The page plays previews at the same level (LEVELS in app.js).</summary>
+	public static double Level(string volume)
+	{
+		return volume switch
+		{
+			"quiet" => 0.25,
+			"loud" => 1.0,
+			_ => 0.5,
+		};
+	}
 
 	public const int Rate = 44100;
 
@@ -23,7 +41,7 @@ public static class Synth
 		new Voice("laser", "Laser", "Falling arcade zap", () => Make(0.18, (double t) => 0.5 * (double)Math.Sign(Math.Sin(Math.PI * 2.0 * Sweep(t, 1800.0, 200.0, 0.18))) * Math.Exp((0.0 - t) * 8.0))),
 		new Voice("wood", "Wood block", "Hollow knock", () => Make(0.15, (double t) => Partial(t, 700.0, 45.0) + 0.5 * Partial(t, 1650.0, 70.0) + 0.3 * Noise(t) * Math.Exp((0.0 - t) * 300.0))),
 		new Voice("thud", "Thud", "Soft low punch", () => Make(0.28, (double t) => Math.Sin(Math.PI * 2.0 * Sweep(t, 150.0, 55.0, 0.25)) * Math.Exp((0.0 - t) * 14.0))),
-		new Voice("chime", "Chime", "Rising three-note chime", () => Make(0.75, (double t) => Note(t, 0.0, 1047.0) + Note(t, 0.08, 1319.0) + Note(t, 0.16, 1568.0))),
+		new Voice("chime", "Chime", "Three rising notes", () => Make(0.75, (double t) => Note(t, 0.0, 1047.0) + Note(t, 0.08, 1319.0) + Note(t, 0.16, 1568.0))),
 		new Voice("zap", "Zap", "Electric buzz", () => Make(0.2, (double t) => 0.6 * Noise(t) * Math.Sin(Math.PI * 2.0 * Sweep(t, 90.0, 40.0, 0.2)) * Math.Exp((0.0 - t) * 12.0))),
 		new Voice("drop", "Drop", "Water drop", () => Make(0.18, (double t) => Math.Sin(Math.PI * 2.0 * Sweep(t, 420.0, 1700.0, 0.05)) * Math.Exp((0.0 - t) * 26.0)))
 	};
@@ -33,7 +51,7 @@ public static class Synth
 		return All.FirstOrDefault((Voice v) => v.Id == id) ?? throw new ArgumentException("Unknown sound: " + id);
 	}
 
-	private static short[] Make(double seconds, Func<double, double> f)
+	private static double[] Make(double seconds, Func<double, double> f)
 	{
 		int num = (int)(seconds * 44100.0);
 		double[] array = new double[num];
@@ -47,8 +65,7 @@ public static class Synth
 			array[num - 1 - j] *= (double)j / (double)num2;
 		}
 		double num3 = ((IEnumerable<double>)array).Max((Func<double, double>)Math.Abs);
-		double gain = ((num3 > 0.0) ? (0.5 / num3) : 0.0);
-		return array.Select((double v) => (short)Math.Clamp(Math.Round(v * gain * 32767.0), -32768.0, 32767.0)).ToArray();
+		return array.Select((double v) => num3 > 0.0 ? v / num3 : 0.0).ToArray();
 	}
 
 	private static double Partial(double t, double hz, double decay)

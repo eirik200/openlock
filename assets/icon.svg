@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>OpenLock</title>
+  <rect x="0" y="0" width="32" height="32" rx="4" fill="#171A18"/>
+  <path fill="#F2EEE4" fill-rule="evenodd" d="M4 8L8 4H20V12H28V24L24 28H8L4 24ZM13 11H17L19 13V16L17 18L18 24H12L13 18L11 16V13Z"/>
+  <path fill="#BD3418" d="M22 4H24L28 8V10H22Z"/>
+</svg>

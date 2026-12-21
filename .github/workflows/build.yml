@@ -1,0 +1,92 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      # On a v* tag the app's version (Program.Version) comes from the tag: v1.2.3 builds as 1.2.3.
+      # Other builds keep the version in OpenLock.csproj.
+      - name: Publish single-file build
+        shell: bash
+        run: |
+          version=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version=("-p:Version=${GITHUB_REF_NAME#v}"); fi
+          dotnet publish -c Release -r ${{ matrix.rid }} --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist "${version[@]}"
+      # Opens the real window, updates from a pretend release and checks that the new version starts by itself.
+      # On Linux it installs only what the README tells players to install, so a missing library shows up here.
+      # A broken updater can't be fixed by an update, so this has to pass before anything is released.
+      - name: Test the self-update
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 libnotify4 xvfb xauth
+            xvfb-run python3 tests/update-test.py dist/OpenLock
+          else
+            python tests/update-test.py dist/OpenLock.exe .
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.rid == 'win-x64'
+        with:
+          name: screenshots-${{ matrix.rid }}
+          path: window-*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenLock-${{ matrix.rid }}
+          path: dist/
+      # Linux players get one tar.gz: the app, install.sh (adds it to the app menu) and its icon.
+      # Installing it into a throwaway home folder checks the package on every build.
+      - name: Package Linux
+        if: matrix.rid == 'linux-x64'
+        run: |
+          packaging/linux/make-package.sh dist/OpenLock assets/icon-256.png package
+          tar -xzf package/OpenLock-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          HOME="$RUNNER_TEMP/home" "$RUNNER_TEMP/OpenLock-linux-x64/install.sh"
+          test -x "$RUNNER_TEMP/home/.local/opt/OpenLock/OpenLock"
+          grep -q '^Exec=' "$RUNNER_TEMP/home/.local/share/applications/openlock.desktop"
+      - uses: actions/upload-artifact@v7
+        if: matrix.rid == 'linux-x64'
+        with:
+          name: OpenLock-linux-x64-package
+          path: package/OpenLock-linux-x64.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+      - name: Collect release files
+        run: |
+          mv OpenLock-win-x64/OpenLock.exe OpenLock.exe
+          mv OpenLock-linux-x64-package/OpenLock-linux-x64.tar.gz OpenLock-linux-x64.tar.gz
+      - uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            OpenLock.exe
+            OpenLock-linux-x64.tar.gz
