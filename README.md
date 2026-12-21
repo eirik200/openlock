@@ -47,7 +47,7 @@ Needs WebKitGTK 4.1 and libnotify to draw its window. Most desktops have both. I
 | Level up, wall jump, wooden crates, heavy crates, golden statues | Pick one of the 13 sounds for each | OpenLock's own synthesized sounds |
 | Map textures | Flat, low-noise surfaces | [Potato Lock](https://gamebanana.com/mods/692484) by abuzitin2000 |
 | Night sky | Starry aurora sky | [Aurora Night Sky](https://gamebanana.com/mods/708938) by credible0844 |
-| Vindicta scope | Clean scope without the black border | [Cleaner Vindicta Scope](https://gamebanana.com/mods/672151) by NickyNoo |
+| Vindicta scope | A plain thin cross in the scope; can also move the charge circle to the bottom left | [Cleaner Vindicta Scope](https://gamebanana.com/mods/672151) by NickyNoo |
 | No screen shake | No camera shake from abilities and boss deaths | [NoCameraShake](https://gamebanana.com/mods/735742) by Null . |
 
 Every sound has its own in-game volume: quiet, normal or loud. You can play any sound in the app before you apply it. The **Preview volume** slider only changes how loud OpenLock plays them, not the game.
