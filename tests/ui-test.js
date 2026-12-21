@@ -37,6 +37,7 @@
     let st = await call('status');
     check(st.found && Object.keys(st.installed).length === 0, 'starts with a found game and nothing installed');
     check(!st.addonsEnabled, 'scratch gameinfo.gi starts with mods switched off');
+    check(document.documentElement.dataset.theme === 'dark', 'the first start is dark');
 
     // The hero preview is the real model, exported from the (scratch copy of the) game files.
     const well = () => document.querySelector('[data-preview=hero_color]');

@@ -26,6 +26,7 @@ const shots = [];
 
 async function open(query, size = { width: 1180, height: 860 }) {
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1, colorScheme: theme });
+  await page.addInitScript((t) => localStorage.setItem('openlock.theme', t), theme);
   page.on('pageerror', (e) => report.push(`[${query}] page error: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') report.push(`[${query}] console error: ${m.text()}`); });
   await page.goto(url + '?' + query);

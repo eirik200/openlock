@@ -1138,23 +1138,23 @@ window.addEventListener('resize', () => {
   checkUpdate();
 })().catch((e) => toast(e.message, 'error'));
 
-// ------------------------------------------------------------------ theme toggle (System / Light / Dark)
+// ------------------------------------------------------------------ theme toggle (Dark by default / Light / System)
 
 function initThemeToggle() {
   const btn = $('#btnTheme');
   if (!btn) return;
   const KEY = 'openlock.theme';
-  const ORDER = ['system', 'light', 'dark'];
+  const ORDER = ['dark', 'light', 'system'];
   const META = {
     system: {
-      label: 'Theme: System (click for Light)',
+      label: 'Theme: System (click for Dark)',
       icon: () => [
         svgEl('circle', { cx: 8, cy: 8, r: 5.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
         svgEl('path', { d: 'M8 2.5a5.5 5.5 0 0 0 0 11z', fill: 'currentColor' }),
       ],
     },
     light: {
-      label: 'Theme: Light (click for Dark)',
+      label: 'Theme: Light (click for System)',
       icon: () => [
         svgEl('circle', { cx: 8, cy: 8, r: 3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
         svgEl('path', {
@@ -1164,7 +1164,7 @@ function initThemeToggle() {
       ],
     },
     dark: {
-      label: 'Theme: Dark (click for System)',
+      label: 'Theme: Dark (click for Light)',
       icon: () => [
         svgEl('path', {
           d: 'M13 9.8A5.5 5.5 0 0 1 6.2 3a5.5 5.5 0 1 0 6.8 6.8z',
@@ -1174,20 +1174,16 @@ function initThemeToggle() {
     },
   };
 
-  let current = 'system';
+  let current = 'dark';
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved === 'light' || saved === 'dark') current = saved;
+    if (ORDER.includes(saved)) current = saved;
   } catch {}
 
   const applyTheme = (mode) => {
     current = mode;
-    if (mode === 'light' || mode === 'dark') document.documentElement.setAttribute('data-theme', mode);
-    else document.documentElement.removeAttribute('data-theme');
-    try {
-      if (mode === 'system') localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, mode);
-    } catch {}
+    if (mode === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', mode);
     const m = META[mode];
     btn.title = m.label;
     btn.setAttribute('aria-label', m.label);
@@ -1199,6 +1195,7 @@ function initThemeToggle() {
   btn.addEventListener('click', () => {
     const next = ORDER[(ORDER.indexOf(current) + 1) % ORDER.length];
     applyTheme(next);
+    try { localStorage.setItem(KEY, next); } catch {}
   });
 }
 
