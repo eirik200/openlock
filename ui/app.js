@@ -30,6 +30,8 @@ let previewVolume = (() => {
   try { const v = parseFloat(localStorage.getItem(VOLUME_KEY)); return v >= 0 && v <= 1 ? v : 0.4; } catch { return 0.4; }
 })();
 const previewGain = () => previewVolume * previewVolume;
+// How loud each choice is written into the mod; same numbers as Synth.Level in the app, so previews match the game's balance.
+const LEVELS = { quiet: 0.25, normal: 0.5, loud: 1 };
 
 // ------------------------------------------------------------------ bridge to the C# host
 
@@ -230,18 +232,19 @@ function stateOfById(id) {
   return def ? stateOf(def) : 'off';
 }
 
-function play(id, canvas = null, modId = null) {
+function play(id, canvas = null, modId = null, volume = 'normal') {
   stopPlayback();
   const s = sounds[id];
   if (!s) return;
   const audio = new Audio('data:audio/wav;base64,' + s.wav);
-  audio.volume = previewGain();
+  const level = LEVELS[volume] ?? LEVELS.normal;
+  audio.volume = previewGain() * level;
   audio.play().catch(() => {});
   if (canvas && modId) {
     const wave = getWave(id);
     const dur = Math.max(180, wave.ms || 220);
     const started = performance.now();
-    activeAudio = { audio, canvas, soundId: id, modId };
+    activeAudio = { audio, level, canvas, soundId: id, modId };
     const tick = (now) => {
       if (!activeAudio || activeAudio.audio !== audio) return;
       const p = Math.min(1, (now - started) / dur);
@@ -286,7 +289,7 @@ const STATE_LABELS = {
   install: ['Will install', 'pending'],
   update: ['Will update', 'pending'],
   remove: ['Will remove', 'pending'],
-  outdated: ['Game updated: Apply to rebuild', 'outdated'],
+  outdated: ['Update ready: Apply to rebuild', 'outdated'],
 };
 
 // ------------------------------------------------------------------ original SVG diagrams
@@ -726,9 +729,11 @@ function soundRow(def) {
 
   const waveEls = [];
   const ctlEls = [];
-  const isMulti = def.options.length > 1;
+  const soundOpts = def.options.filter((o) => o.kind === 'sound');
+  const isMulti = soundOpts.length > 1;
 
-  for (const opt of def.options) {
+  for (const opt of soundOpts) {
+    const volOpt = def.options.find((o) => o.key === opt.key + 'Volume');
     const id = `${def.id}-${opt.key}`;
     const canvas = el('canvas', { class: 'wave-canvas', 'data-sound-key': opt.key, 'aria-hidden': 'true' });
     const msSpan = el('span', { class: 'wave-ms', 'data-ms-key': opt.key }, `${getWave(want.options[opt.key]).ms} ms`);
@@ -737,6 +742,7 @@ function soundRow(def) {
       canvas,
       msSpan));
 
+    const preview = () => play(want.options[opt.key], canvas, def.id, want.options[volOpt.key]);
     const sel = el('select', {
       id,
       'aria-label': `${def.title} ${opt.label}`,
@@ -744,7 +750,7 @@ function soundRow(def) {
         want.options[opt.key] = e.target.value;
         msSpan.textContent = `${getWave(e.target.value).ms} ms`;
         refresh();
-        play(e.target.value, canvas, def.id);
+        preview();
       },
     }, Object.values(sounds).map((s) =>
       el('option', { value: s.id, selected: s.id === want.options[opt.key], title: s.description }, s.name)));
@@ -753,10 +759,18 @@ function soundRow(def) {
       type: 'button',
       class: 'play-btn',
       'aria-label': `Play ${def.title} ${opt.label}`,
-      onclick: () => play(sel.value, canvas, def.id),
+      onclick: () => preview(),
     }, iconPlay(), 'Play');
 
-    ctlEls.push(el('div', { class: 'sound-ctl-row' }, sel, playBtn));
+    const vol = el('select', {
+      id: `${def.id}-${volOpt.key}`,
+      class: 'vol-select',
+      title: 'How loud this sound is in the game',
+      'aria-label': `${def.title}: ${volOpt.label}`,
+      onchange: (e) => { want.options[volOpt.key] = e.target.value; refresh(); preview(); },
+    }, volOpt.choices.map((c) => el('option', { value: c.id, selected: c.id === want.options[volOpt.key] }, c.label)));
+
+    ctlEls.push(el('div', { class: 'sound-ctl-row' }, sel, vol, playBtn));
   }
 
   return el('article', { class: 'sound-row', id: `card-${def.id}` },
@@ -779,11 +793,11 @@ function volumeControl() {
     oninput: () => {
       previewVolume = input.value / 100;
       value.textContent = `${input.value}%`;
-      if (activeAudio) activeAudio.audio.volume = previewGain();
+      if (activeAudio) activeAudio.audio.volume = previewGain() * activeAudio.level;
       try { localStorage.setItem(VOLUME_KEY, String(previewVolume)); } catch {}
     },
   });
-  return el('label', { class: 'volume', title: 'How loud the sounds play here. The game uses its own volume.' },
+  return el('label', { class: 'volume', title: 'How loud the sounds play here. The Quiet / Normal / Loud choice next to a sound sets it for the game.' },
     el('span', {}, 'Preview volume'), input, value);
 }
 

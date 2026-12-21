@@ -240,11 +240,53 @@
           "showIf": null
         },
         {
+          "key": "bodyVolume",
+          "label": "Body shot volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
+        },
+        {
           "key": "head",
           "label": "Headshot",
           "kind": "sound",
           "default": "glass",
           "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "headVolume",
+          "label": "Headshot volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
           "showIf": null
         }
       ],
@@ -266,6 +308,27 @@
           "default": "chime",
           "choices": null,
           "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
         }
       ],
       "credit": null,
@@ -285,6 +348,27 @@
           "kind": "sound",
           "default": "pop",
           "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "loud",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
           "showIf": null
         }
       ],
@@ -306,6 +390,27 @@
           "default": "wood",
           "choices": null,
           "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
         }
       ],
       "credit": null,
@@ -326,6 +431,27 @@
           "default": "thud",
           "choices": null,
           "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
+          "showIf": null
         }
       ],
       "credit": null,
@@ -345,6 +471,27 @@
           "kind": "sound",
           "default": "coin",
           "choices": null,
+          "showIf": null
+        },
+        {
+          "key": "soundVolume",
+          "label": "Sound volume in the game",
+          "kind": "choice",
+          "default": "normal",
+          "choices": [
+            {
+              "id": "quiet",
+              "label": "Quiet"
+            },
+            {
+              "id": "normal",
+              "label": "Normal"
+            },
+            {
+              "id": "loud",
+              "label": "Loud"
+            }
+          ],
           "showIf": null
         }
       ],

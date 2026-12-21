@@ -74,16 +74,12 @@ public static class Mods
 			})
 		}, "Cleaner Vindicta Scope by NickyNoo", "https://gamebanana.com/mods/672151"),
 		new ModDef("no_shake", "No screen shake", "Visuals", "Removes camera shake from abilities, ultimates and boss deaths.", "gamebanana", Array.Empty<Option>(), "NoCameraShake by Null .", "https://gamebanana.com/mods/735742"),
-		new ModDef("hit_sounds", "Hit sounds", "Sounds", "Your hits play these. Getting hit doesn't.", "generated", new Option[2]
-		{
-			Sound("body", "Body shot", "clink"),
-			Sound("head", "Headshot", "glass")
-		}),
-		new ModDef("level_up", "Level up", "Sounds", "Plays when you get an ability point.", "generated", new Option[1] { Sound("sound", "Sound", "chime") }),
-		new ModDef("wall_jump", "Wall jump", "Sounds", "Plays on every wall jump.", "generated", new Option[1] { Sound("sound", "Sound", "pop") }),
-		new ModDef("wood_crates", "Wooden crates", "Sounds", "Plays when a wooden crate breaks.", "generated", new Option[1] { Sound("sound", "Sound", "wood") }),
-		new ModDef("heavy_crates", "Heavy crates", "Sounds", "Plays when a charged melee breaks a heavy crate.", "generated", new Option[1] { Sound("sound", "Sound", "thud") }),
-		new ModDef("golden_statues", "Golden statues", "Sounds", "Plays when you break a golden statue.", "generated", new Option[1] { Sound("sound", "Sound", "coin") })
+		new ModDef("hit_sounds", "Hit sounds", "Sounds", "Your hits play these. Getting hit doesn't.", "generated", [.. Sound("body", "Body shot", "clink"), .. Sound("head", "Headshot", "glass")]),
+		new ModDef("level_up", "Level up", "Sounds", "Plays when you get an ability point.", "generated", Sound("sound", "Sound", "chime")),
+		new ModDef("wall_jump", "Wall jump", "Sounds", "Plays on every wall jump.", "generated", Sound("sound", "Sound", "pop", "loud")),
+		new ModDef("wood_crates", "Wooden crates", "Sounds", "Plays when a wooden crate breaks.", "generated", Sound("sound", "Sound", "wood")),
+		new ModDef("heavy_crates", "Heavy crates", "Sounds", "Plays when a charged melee breaks a heavy crate.", "generated", Sound("sound", "Sound", "thud")),
+		new ModDef("golden_statues", "Golden statues", "Sounds", "Plays when you break a golden statue.", "generated", Sound("sound", "Sound", "coin"))
 	};
 
 	private static readonly string[] SeeThroughFlags = new string[5] { "F_ALPHA_TEST", "F_TRANSLUCENT", "F_ADDITIVE_BLEND", "F_GLASS", "F_ADVANCED_TRANSLUCENCY" };
@@ -95,9 +91,14 @@ public static class Mods
 		return new Option(key, label, "color", def, null, showIf);
 	}
 
-	private static Option Sound(string key, string label, string def)
+	/// <summary>A sound picker and how loud that sound is in the game (key + "Volume").</summary>
+	private static Option[] Sound(string key, string label, string def, string volume = "normal")
 	{
-		return new Option(key, label, "sound", def);
+		return
+		[
+			new Option(key, label, "sound", def),
+			new Option(key + "Volume", label + " volume in the game", "choice", volume, [new Choice("quiet", "Quiet"), new Choice("normal", "Normal"), new Choice("loud", "Loud")])
+		];
 	}
 
 	public static ModDef Def(string id)
@@ -137,25 +138,23 @@ public static class Mods
 		case "health_bars":
 			return Task.Run(() => HealthBars(ctx, Formats.Rgba.Parse(o["ally"]), Formats.Rgba.Parse(o["enemy"])));
 		case "hit_sounds":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]>
-			{
-				[o["body"]] = Numbered("sounds/hit_indicators/damage_send_default_{0:00}.vsnd_c", 6),
-				[o["head"]] = Numbered("sounds/hit_indicators/damage_send_crit_{0:00}.vsnd_c", 6)
-			}));
+			return Task.Run(() => Sounds(ctx,
+				(o["body"], o["bodyVolume"], Numbered("sounds/hit_indicators/damage_send_default_{0:00}.vsnd_c", 6)),
+				(o["head"], o["headVolume"], Numbered("sounds/hit_indicators/damage_send_crit_{0:00}.vsnd_c", 6))));
 		case "level_up":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]> { [o["sound"]] = Numbered("sounds/ui/ui_hud_upgrade_ability_{0:00}.vsnd_c", 4) }));
+			return Task.Run(() => Sounds(ctx, (o["sound"], o["soundVolume"], Numbered("sounds/ui/ui_hud_upgrade_ability_{0:00}.vsnd_c", 4))));
 		case "wall_jump":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]> { [o["sound"]] = Numbered("sounds/player/wall_jump_{0:00}.vsnd_c", 6) }));
+			return Task.Run(() => Sounds(ctx, (o["sound"], o["soundVolume"], Numbered("sounds/player/wall_jump_{0:00}.vsnd_c", 6))));
 		case "wood_crates":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]> { [o["sound"]] = Numbered("sounds/world/breakables/wood/wood_crate_break_{0:00}.vsnd_c", 6) }));
+			return Task.Run(() => Sounds(ctx, (o["sound"], o["soundVolume"], Numbered("sounds/world/breakables/wood/wood_crate_break_{0:00}.vsnd_c", 6))));
 		case "heavy_crates":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]> { [o["sound"]] = Numbered("sounds/world/breakables/tough_crate/tough_crate_break_{0:00}.vsnd_c", 3) }));
+			return Task.Run(() => Sounds(ctx, (o["sound"], o["soundVolume"], Numbered("sounds/world/breakables/tough_crate/tough_crate_break_{0:00}.vsnd_c", 3))));
 		case "golden_statues":
-			return Task.Run(() => Sounds(ctx, new Dictionary<string, string[]> { [o["sound"]] =
+			return Task.Run(() => Sounds(ctx, (o["sound"], o["soundVolume"],
 			[
 				.. Numbered("sounds/world/breakables/pottery/ceramic_satue_break_{0:00}.vsnd_c", 6),
 				.. Numbered("sounds/world/breakables/pottery/powerup_statue_paper_burst_{0:00}.vsnd_c", 6)
-			] }));
+			])));
 		case "map_textures":
 			return GameBanana(ctx, 692484, (o["variant"] == "vibrant") ? "Vibrant Colors" : "Classic Colors");
 		case "sky":
@@ -216,108 +215,140 @@ public static class Mods
 		};
 	}
 
+	/// <summary>
+	/// Goes up when OpenLock builds a mod differently from before, so an installed copy from an older OpenLock is
+	/// offered a rebuild. 1 for mods that never changed.
+	/// </summary>
+	public static int Recipe(string id)
+	{
+		return id == "hero_color" ? 2 : 1;
+	}
+
 	public static byte[] HeroColor(BuildContext ctx, Formats.Rgba color, string glow, bool detail)
 	{
 		ctx.Progress("Reading hero materials");
-		(HashSet<string> textures, List<string> materials) = HeroColorTargets(ctx.Pak);
+		HeroTargets targets = HeroColorTargets(ctx.Pak);
 		byte[] solid = Template(ctx).Make(color);
-		List<(string, byte[])> files;
+		List<(string, byte[])> files = new List<(string, byte[])>();
 		if (detail)
 		{
 			// Recolor each texture keeping its light and dark detail; any the game stores in another way get the solid color.
-			string[] paths = textures.Order().ToArray();
-			byte[][] made = new byte[paths.Length][];
-			object read = new object();
-			int done = 0;
-			Parallel.For(0, paths.Length, i =>
-			{
-				byte[]? original = null;
-				lock (read)
-				{
-					// Some materials name a texture the game doesn't ship; those keep the solid color like before.
-					if (ctx.Pak.FindEntry(paths[i] + "_c") != null)
-					{
-						original = ctx.Read(paths[i] + "_c");
-					}
-				}
-				made[i] = (original == null ? null : Recolor.Texture(original, paths[i] + "_c", color)) ?? solid;
-				int n = Interlocked.Increment(ref done);
-				if (n % 25 == 0 || n == paths.Length)
-				{
-					lock (read)
-					{
-						ctx.Progress($"Coloring hero textures ({n} of {paths.Length})");
-					}
-				}
-			});
-			files = paths.Select((string t, int i) => (t + "_c", made[i])).ToList();
+			files.AddRange(Convert(ctx, targets.Textures, "Coloring hero textures", (data, path) => Recolor.Texture(data, path, color) ?? solid, solid));
 		}
 		else
 		{
-			ctx.Progress($"Coloring {textures.Count} hero textures");
-			files = textures.Order().Select((string t) => (t + "_c", solid)).ToList();
+			ctx.Progress($"Coloring {targets.Textures.Count} hero textures");
+			files.AddRange(targets.Textures.Order().Select((string t) => (t + "_c", solid)));
 		}
+		// Shiny prints would show on top of the color; a file that is already matte stays the game's own.
+		files.AddRange(Convert(ctx, targets.Surfaces, "Evening out shiny parts", Recolor.Matte, null));
+
+		ctx.Progress($"Setting up {targets.Materials.Count} hero materials");
+		// The game turns some parts paler, darker or another tint; neutral values let the chosen color through as it is.
+		Dictionary<string, long> ints = new Dictionary<string, long>();
+		Dictionary<string, double> floats = new Dictionary<string, double>();
+		Dictionary<string, double[]> vectors = new Dictionary<string, double[]>
+		{
+			["g_vAlbedoContrastSaturationBrightness1"] = [1.0, 1.0, 1.0, 0.0],
+			["g_vColorTint1"] = [1.0, 1.0, 1.0, 0.0]
+		};
 		double scale = GlowScale(glow);
 		if (scale > 0)
 		{
-			ctx.Progress($"Adding glow to {materials.Count} hero materials");
-			Dictionary<string, long> ints = new Dictionary<string, long> { ["F_SELF_ILLUM"] = 1 };
-			Dictionary<string, double> floats = new Dictionary<string, double>
-			{
-				["g_flSelfIllumScale1"] = scale,
-				["g_flSelfIllumAlbedoFactor1"] = 1.0
-			};
-			Dictionary<string, double[]> vectors = new Dictionary<string, double[]> { ["g_vSelfIllumTint1"] = new double[4] { 1.0, 1.0, 1.0, 0.0 } };
-			foreach (string m in materials.Order())
-			{
-				files.Add((m, Formats.SetMaterialParams(ctx.Read(m), m, ints, floats, vectors)));
-			}
+			ints["F_SELF_ILLUM"] = 1;
+			floats["g_flSelfIllumScale1"] = scale;
+			floats["g_flSelfIllumAlbedoFactor1"] = 1.0;
+			vectors["g_vSelfIllumTint1"] = [1.0, 1.0, 1.0, 0.0];
+			vectors["g_vSelfIllumFresnelMaskTint1"] = [1.0, 1.0, 1.0, 0.0];
+			// A part's own mask limits which spots may glow (1% of Calico's body); the game's all-white one lets all of it glow.
+			byte[] white = ctx.Read(targets.WhiteMask + "_c");
+			files.AddRange(targets.Masks.Order().Select((string m) => (m + "_c", white)));
+		}
+		foreach (string m in targets.Materials.Order())
+		{
+			files.Add((m, Formats.SetMaterialParams(ctx.Read(m), m, ints, floats, vectors)));
 		}
 		return Pack(files);
 	}
 
-	/// <summary>
-	/// What the hero color mod changes: every g_tColor texture of a hero material, minus textures that
-	/// any see-through material (hair, glass) also uses (paths without "_c"), and the hero materials
-	/// (vmat_c paths) that use one of those textures.
-	/// </summary>
-	public static (HashSet<string> Textures, List<string> Materials) HeroColorTargets(Package pak)
+	/// <summary>Runs <paramref name="make"/> over game files in parallel. A file the game doesn't ship becomes <paramref name="missing"/>; a null result is left out.</summary>
+	private static IEnumerable<(string, byte[])> Convert(BuildContext ctx, IEnumerable<string> textures, string what, Func<byte[], string, byte[]?> make, byte[]? missing)
 	{
-		HashSet<string> hashSet = new HashSet<string>();
-		HashSet<string> hashSet2 = new HashSet<string>();
-		List<(string Material, string Texture)> uses = new List<(string, string)>();
+		string[] paths = textures.Order().Select((string t) => t + "_c").ToArray();
+		byte[]?[] made = new byte[paths.Length][];
+		object read = new object();
+		int done = 0;
+		Parallel.For(0, paths.Length, i =>
+		{
+			byte[]? original = null;
+			lock (read)
+			{
+				if (ctx.Pak.FindEntry(paths[i]) != null)
+				{
+					original = ctx.Read(paths[i]);
+				}
+			}
+			made[i] = original == null ? missing : make(original, paths[i]);
+			int n = Interlocked.Increment(ref done);
+			if (n % 25 == 0 || n == paths.Length)
+			{
+				lock (read)
+				{
+					ctx.Progress($"{what} ({n} of {paths.Length})");
+				}
+			}
+		});
+		return paths.Zip(made).Where(p => p.Second != null).Select(p => (p.First, p.Second!));
+	}
+
+	/// <summary>
+	/// What the hero color mod changes. Textures, Masks and Surfaces are paths without "_c": color textures, glow masks, and
+	/// normal + roughness textures. Materials are vmat_c paths. WhiteMask is the game's own all-white mask.
+	/// </summary>
+	public sealed record HeroTargets(HashSet<string> Textures, List<string> Materials, HashSet<string> Masks, HashSet<string> Surfaces, string WhiteMask);
+
+	/// <summary>
+	/// Every g_tColor texture of a hero material, minus textures that any see-through material (hair, glass) also uses,
+	/// and the hero materials that use one of those textures. Their glow masks and surface textures come along unless a
+	/// material outside that list uses the same file.
+	/// </summary>
+	public static HeroTargets HeroColorTargets(Package pak)
+	{
+		HashSet<string> solid = new HashSet<string>();
+		HashSet<string> seeThrough = new HashSet<string>();
+		List<(string Material, Dictionary<string, string> Textures, bool SeeThrough)> all = new List<(string, Dictionary<string, string>, bool)>();
 		foreach (PackageEntry item in pak.Entries["vmat_c"])
 		{
 			string fullPath = item.GetFullPath();
-			if (!fullPath.StartsWith("models/heroes", StringComparison.Ordinal))
+			if (!fullPath.StartsWith("models/", StringComparison.Ordinal))
 			{
 				continue;
 			}
 			pak.ReadEntry(item, out byte[] output);
 			using Resource resource = Formats.Load(output, fullPath);
-			Block dataBlock = resource.DataBlock;
-			Material mat = dataBlock as Material;
-			if (mat == null || !mat.TextureParams.TryGetValue("g_tColor", out string value))
+			if (resource.DataBlock is not Material mat)
 			{
 				continue;
 			}
-			value = value.Replace("resource:", "").Trim('"');
-			if (value.StartsWith("models/heroes", StringComparison.Ordinal))
+			Dictionary<string, string> used = mat.TextureParams.ToDictionary(p => p.Key, p => p.Value.Replace("resource:", "").Trim('"'));
+			bool clear = SeeThroughFlags.Any((string f) => mat.IntParams.TryGetValue(f, out var value) && value != 0);
+			all.Add((fullPath, used, clear));
+			if (fullPath.StartsWith("models/heroes", StringComparison.Ordinal) && used.TryGetValue("g_tColor", out string? color) && color.StartsWith("models/heroes", StringComparison.Ordinal))
 			{
-				bool seeThrough = SeeThroughFlags.Any((string f) => mat.IntParams.TryGetValue(f, out var value2) && value2 != 0);
-				(seeThrough ? hashSet2 : hashSet).Add(value);
-				if (!seeThrough)
-				{
-					uses.Add((fullPath, value));
-				}
+				(clear ? seeThrough : solid).Add(color);
 			}
 		}
-		hashSet.ExceptWith(hashSet2);
-		if (hashSet.Count == 0)
+		solid.ExceptWith(seeThrough);
+		if (solid.Count == 0)
 		{
 			throw new InvalidDataException("Found no hero color textures; the game changed and OpenLock needs an update.");
 		}
-		return (hashSet, uses.Where(u => hashSet.Contains(u.Texture)).Select(u => u.Material).Distinct().ToList());
+		var ours = all.ToLookup(m => m.Material.StartsWith("models/heroes", StringComparison.Ordinal) && !m.SeeThrough && m.Textures.TryGetValue("g_tColor", out string? c) && solid.Contains(c));
+		HashSet<string> others = ours[false].SelectMany(m => m.Textures.Values).ToHashSet();
+		HashSet<string> Own(string param) => ours[true].Select(m => m.Textures.GetValueOrDefault(param, "")).Where(t => t.StartsWith("models/heroes", StringComparison.Ordinal) && !others.Contains(t)).ToHashSet();
+		string white = ours[true].Select(m => m.Textures.GetValueOrDefault("g_tSelfIllumMask", "")).Where(t => t.StartsWith("materials/default/default_mask", StringComparison.Ordinal))
+			.GroupBy(t => t).MaxBy(g => g.Count())?.Key ?? throw new InvalidDataException("Can't find the game's default glow mask. The game changed and OpenLock needs an update.");
+		return new HeroTargets(solid, ours[true].Select(m => m.Material).ToList(), Own("g_tSelfIllumMask"), Own("g_tNormalRoughness"), white);
 	}
 
 	public static byte[] SoulOrbs(BuildContext ctx, Formats.Rgba orb, Formats.Rgba enemy)
@@ -353,12 +384,12 @@ public static class Mods
 		return Pack([(UnitStatusStyle, item)]);
 	}
 
-	public static byte[] Sounds(BuildContext ctx, Dictionary<string, string[]> map)
+	public static byte[] Sounds(BuildContext ctx, params (string Id, string Volume, string[] Paths)[] sounds)
 	{
 		List<(string, byte[])> list = new List<(string, byte[])>();
-		foreach (var (id, paths) in map)
+		foreach (var (id, volume, paths) in sounds)
 		{
-			short[] pcm = Synth.Get(id).Render();
+			short[] pcm = Synth.Get(id).Render(Synth.Level(volume));
 			foreach (string path in paths)
 			{
 				list.Add((path, Formats.MakeSound(ctx.Read(path), pcm, Synth.Rate)));

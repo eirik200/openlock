@@ -335,7 +335,6 @@ internal sealed class AppWindow
 		}
 		Installer installer = new Installer(gameDir, Program.DataDir);
 		State state = installer.Load();
-		string build = Game.BuildId(gameDir);
 		return new
 		{
 			found = true,
@@ -346,7 +345,7 @@ internal sealed class AppWindow
 			{
 				File = kv.Value.File,
 				Options = kv.Value.Options,
-				outdated = !kv.Value.Key.StartsWith(build + "|")
+				outdated = !kv.Value.Key.StartsWith(installer.KeyStart(kv.Key), StringComparison.Ordinal)
 			}),
 			undo = installer.LastChange()
 		};

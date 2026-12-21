@@ -138,6 +138,9 @@ window.Preview3D = (() => {
       t.color = new THREE.Color(color);
       t.emissive = new THREE.Color(0x000000);
       t.emissiveMap = null;
+      // The mod gives every recolored part one matte roughness (Recolor.MatteLevel), so shiny prints don't show.
+      t.roughnessMap = null;
+      t.roughness = 240 / 255;
       const scale = { value: scales[name] || 0 };
       t.onBeforeCompile = (shader) => {
         shader.uniforms.olScale = scale;

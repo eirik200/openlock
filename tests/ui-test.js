@@ -46,7 +46,7 @@
       'hero preview shows ' + ($('#hero-preview')?.selectedOptions[0]?.textContent || 'nothing') + (note && !note.hidden ? ' (note: ' + note.textContent + ')' : ''));
     check($('#hero-preview').options.length >= 20, `hero picker lists ${$('#hero-preview').options.length} heroes`);
 
-    // Sound previews play at the slider's volume (squared into the gain), and the slider keeps its value.
+    // Sound previews play at the slider's volume (squared into the gain) times the sound's own level, and the slider keeps its value.
     const vol = $('#previewVolume');
     check(!!vol, 'the Sounds header has a preview volume slider');
     const soundId = Object.keys(sounds)[0];
@@ -56,9 +56,18 @@
       const RealAudio = window.Audio;
       let made = null;
       window.Audio = function (src) { made = new RealAudio(src); return made; };
-      try { play(soundId); } finally { window.Audio = RealAudio; }
-      if (made) made.pause();
-      check(!!made && Math.abs(made.volume - 0.04) < 0.001, `a sound preview at 20% plays with gain ${made ? made.volume.toFixed(3) : 'none'}`);
+      const gains = {};
+      try {
+        for (const level of ['quiet', 'normal', 'loud']) {
+          play(soundId, null, null, level);
+          if (made) { made.pause(); gains[level] = made.volume; }
+          made = null;
+        }
+      } finally { window.Audio = RealAudio; }
+      check(Math.abs(gains.quiet - 0.01) < 0.001 && Math.abs(gains.normal - 0.02) < 0.001 && Math.abs(gains.loud - 0.04) < 0.001,
+        `previews at 20% play quiet, normal and loud at gains ${JSON.stringify(gains)}`);
+      check($('#wall_jump-soundVolume')?.value === 'loud' && $('#hit_sounds-bodyVolume')?.value === 'normal' && $('#hit_sounds-headVolume')?.value === 'normal',
+        'each sound has its own game volume, wall jump starts on Loud');
       check(localStorage.getItem('openlock.volume') === '0.2' && /20%/.test(vol.parentElement.textContent), 'the slider shows 20% and saves it');
     }
 

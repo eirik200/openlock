@@ -61,7 +61,7 @@
     if (['installed', 'pending', 'outdated', 'modsoff'].includes(scenario)) {
       install('hero_color', { ...defaults(def('hero_color')), color: '#FF2BD6' }, scenario === 'outdated');
       install('health_bars', defaults(def('health_bars')), scenario === 'outdated');
-      install('hit_sounds', { body: 'tick', head: 'bell' });
+      install('hit_sounds', { ...defaults(def('hit_sounds')), body: 'tick', head: 'bell' });
       install('no_shake', {});
       install('sky', defaults(def('sky')));
       history.push({ reason: 'apply', installed: {} });

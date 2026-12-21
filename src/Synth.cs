@@ -7,7 +7,25 @@ namespace OpenLock;
 
 public static class Synth
 {
-	public sealed record Voice(string Id, string Name, string Description, Func<short[]> Render);
+	/// <summary>One sound; <paramref name="Samples"/> gives it at full scale (-1 to 1).</summary>
+	public sealed record Voice(string Id, string Name, string Description, Func<double[]> Samples)
+	{
+		public short[] Render(double level = 1.0)
+		{
+			return Samples().Select((double v) => (short)Math.Round(v * level * 32767.0)).ToArray();
+		}
+	}
+
+	/// <summary>How loud a sound is written into the mod, as a share of full scale. The page plays previews at the same level (LEVELS in app.js).</summary>
+	public static double Level(string volume)
+	{
+		return volume switch
+		{
+			"quiet" => 0.25,
+			"loud" => 1.0,
+			_ => 0.5,
+		};
+	}
 
 	public const int Rate = 44100;
 
@@ -33,7 +51,7 @@ public static class Synth
 		return All.FirstOrDefault((Voice v) => v.Id == id) ?? throw new ArgumentException("Unknown sound: " + id);
 	}
 
-	private static short[] Make(double seconds, Func<double, double> f)
+	private static double[] Make(double seconds, Func<double, double> f)
 	{
 		int num = (int)(seconds * 44100.0);
 		double[] array = new double[num];
@@ -47,8 +65,7 @@ public static class Synth
 			array[num - 1 - j] *= (double)j / (double)num2;
 		}
 		double num3 = ((IEnumerable<double>)array).Max((Func<double, double>)Math.Abs);
-		double gain = ((num3 > 0.0) ? (0.5 / num3) : 0.0);
-		return array.Select((double v) => (short)Math.Clamp(Math.Round(v * gain * 32767.0), -32768.0, 32767.0)).ToArray();
+		return array.Select((double v) => num3 > 0.0 ? v / num3 : 0.0).ToArray();
 	}
 
 	private static double Partial(double t, double hz, double decay)

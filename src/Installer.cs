@@ -108,9 +108,16 @@ public sealed class Installer(string gameDir, string dataDir)
 		File.Move(text, StatePath, overwrite: true);
 	}
 
+	/// <summary>The part of a mod's key that changes when the game updates or OpenLock starts building that mod differently.</summary>
+	public string KeyStart(string id)
+	{
+		int recipe = Mods.Recipe(id);
+		return $"{Game.BuildId(gameDir)}|{id}{(recipe > 1 ? "." + recipe : "")}|";
+	}
+
 	public string KeyFor(string id, SortedDictionary<string, string> options)
 	{
-		return $"{Game.BuildId(gameDir)}|{id}|{string.Join(";", options.Select((KeyValuePair<string, string> kv) => kv.Key + "=" + kv.Value))}";
+		return $"{KeyStart(id)}{string.Join(";", options.Select((KeyValuePair<string, string> kv) => kv.Key + "=" + kv.Value))}";
 	}
 
 	public static string Sha256(string path)

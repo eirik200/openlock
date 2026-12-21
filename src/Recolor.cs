@@ -19,15 +19,81 @@ public static class Recolor
 	/// <summary>How bright the darkest parts stay, as a share of the chosen color. The preview uses the same number.</summary>
 	public const double Floor = 0.5;
 
+	/// <summary>The roughness every recolored hero gets (0 shiny, 255 matte): what the game itself uses for most of its matte parts.</summary>
+	public const byte MatteLevel = 240;
+
 	private static readonly int[] Weights4 = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
 	private static readonly int[] Weights2 = [0, 21, 43, 64];
+
+	private static readonly BlockDecoder Bc7 = BlockDecoder.Create(BlockFormat.BC7);
 
 	/// <summary>
 	/// The recolored vtex_c, or null when this texture isn't one OpenLock can recolor this way (not BC7,
 	/// or no stored size at or under 512 px); the caller then uses a solid color for it.
 	/// </summary>
 	public static byte[]? Texture(byte[] vtexC, string name, Formats.Rgba color)
+	{
+		double scale = 0;
+		return Rebuild(vtexC, name, rgba =>
+		{
+			scale = BrightScale(rgba);
+			Apply(rgba, color, scale);
+			return true;
+		}, fallback => RecolorBc3(fallback, color, scale), Bc7Block);
+	}
+
+	/// <summary>
+	/// A copy of a normal + roughness texture (red and green hold the surface direction, blue the roughness) with the
+	/// same matte roughness everywhere, so shiny prints such as Calico's dress don't show through the hero color. Folds
+	/// and creases stay. Null when the file is already matte or stored in a way OpenLock doesn't know: keep the game's file.
+	/// </summary>
+	public static byte[]? Matte(byte[] vtexC, string name)
+	{
+		static bool Flatten(byte[] rgba)
+		{
+			int shiny = 0;
+			for (int i = 2; i < rgba.Length; i += 4)
+			{
+				shiny += rgba[i] < MatteLevel - 15 ? 1 : 0;
+				rgba[i] = MatteLevel;
+			}
+			return shiny > rgba.Length / 4 / 100;
+		}
+		return Rebuild(vtexC, name, Flatten, MatteBc3, SurfaceBlock) ?? MattePlaceholder(vtexC, name, Flatten);
+	}
+
+	/// <summary>The game stores a part with one roughness all over as a single 4x4 block; that block is replaced in place.</summary>
+	private static byte[]? MattePlaceholder(byte[] vtexC, string name, Func<byte[], bool> flatten)
+	{
+		using Resource resource = Formats.Load(vtexC, name);
+		if (resource.DataBlock is not Texture texture || texture.Format != VTexFormat.BC7 || texture.Width != 4 || texture.Height != 4
+			|| vtexC.Length - (int)resource.FileSize != 16 || !texture.ExtraData.TryGetValue(VTexExtraData.FALLBACK_BITS, out byte[]? fallback) || fallback.Length % 16 != 0)
+		{
+			return null;
+		}
+		byte[] rgba = new byte[64];
+		Bc7.Decode(vtexC.AsSpan(vtexC.Length - 16), 4, 4, rgba);
+		int data = (int)texture.Offset;
+		int fallbackAt = vtexC.AsSpan(data, vtexC.Length - 16 - data).IndexOf(fallback);
+		if (!flatten(rgba) || fallbackAt < 0)
+		{
+			return null;
+		}
+		byte[] output = (byte[])vtexC.Clone();
+		SurfaceBlock(rgba, output.AsSpan(output.Length - 16));
+		MatteBc3(fallback);
+		fallback.CopyTo(output, data + fallbackAt);
+		return output;
+	}
+
+	private delegate void BlockEncoder(ReadOnlySpan<byte> px, Span<byte> dest);
+
+	/// <summary>
+	/// A smaller copy (at most <see cref="MaxSize"/>) of a BC7 texture with <paramref name="edit"/> applied to its pixels, or
+	/// null when the file isn't stored in a way this code knows or the edit says there is nothing to change.
+	/// </summary>
+	private static byte[]? Rebuild(byte[] vtexC, string name, Func<byte[], bool> edit, Action<byte[]> editFallback, BlockEncoder encoder)
 	{
 		using Resource resource = Formats.Load(vtexC, name);
 		if (resource.DataBlock is not Texture texture || Top(texture, resource, vtexC) is not (int top, byte[] rgba)
@@ -39,8 +105,10 @@ public static class Recolor
 		int width = Math.Max(1, texture.Width >> top);
 		int height = Math.Max(1, texture.Height >> top);
 		int mips = texture.NumMipLevels - top;
-		double scale = BrightScale(rgba);
-		Apply(rgba, color, scale);
+		if (!edit(rgba))
+		{
+			return null;
+		}
 		double[] linear = new double[3];
 		for (int i = 0; i < rgba.Length; i += 4)
 		{
@@ -49,7 +117,7 @@ public static class Recolor
 				linear[c] += SrgbToLinear(rgba[i + c]) / (width * height);
 			}
 		}
-		// The smaller sizes are halved from the recolored image, so they match it exactly.
+		// The smaller sizes are halved from the edited image, so they match it exactly.
 		byte[][] levels = new byte[mips][];
 		int w = width;
 		int h = height;
@@ -59,7 +127,7 @@ public static class Recolor
 			{
 				(rgba, w, h) = Half(rgba, w, h);
 			}
-			levels[m] = EncodeBc7(rgba, w, h);
+			levels[m] = EncodeBc7(rgba, w, h, encoder);
 		}
 
 		byte[] output = new byte[header + levels.Sum(l => l.Length)];
@@ -78,7 +146,8 @@ public static class Recolor
 		{
 			return null;
 		}
-		RecolorBc3(output.AsSpan(data + fallbackAt, fallback.Length), color, scale);
+		editFallback(fallback);
+		fallback.CopyTo(output, data + fallbackAt);
 		int at = header;
 		for (int m = mips - 1; m >= 0; m--)
 		{
@@ -136,7 +205,7 @@ public static class Recolor
 			return null;
 		}
 		byte[] rgba = new byte[width * height * 4];
-		BlockDecoder.Create(BlockFormat.BC7).Decode(vtexC.AsSpan(header + before, Bc7Size(width, height)), width, height, rgba);
+		Bc7.Decode(vtexC.AsSpan(header + before, Bc7Size(width, height)), width, height, rgba);
 		return (top, rgba);
 	}
 
@@ -227,7 +296,7 @@ public static class Recolor
 
 	// ------------------------------------------------------------------ BC7 (block compression the game uses)
 
-	public static byte[] EncodeBc7(byte[] rgba, int width, int height)
+	private static byte[] EncodeBc7(byte[] rgba, int width, int height, BlockEncoder encoder)
 	{
 		int bw = (width + 3) / 4;
 		int bh = (height + 3) / 4;
@@ -243,7 +312,7 @@ public static class Recolor
 					int y = Math.Min(by * 4 + i / 4, height - 1);
 					Array.Copy(rgba, (y * width + x) * 4, block, i * 4, 4);
 				}
-				Bc7Block(block, output.AsSpan((by * bw + bx) * 16, 16));
+				encoder(block, output.AsSpan((by * bw + bx) * 16, 16));
 			}
 		}
 		return output;
@@ -260,9 +329,47 @@ public static class Recolor
 		{
 			evenAlpha &= px[i * 4 + 3] == px[3];
 		}
+		Encode(px, dest, evenAlpha, 0);
+	}
+
+	/// <summary>
+	/// One 4x4 block of a surface texture. Its red and green change independently, which one line of colors fits badly,
+	/// so this also tries mode 5 with red in the separately stored channel and keeps whichever is closer.
+	/// </summary>
+	private static void SurfaceBlock(ReadOnlySpan<byte> px, Span<byte> dest)
+	{
+		Span<byte> swapped = stackalloc byte[64];
+		for (int i = 0; i < 64; i += 4)
+		{
+			(swapped[i], swapped[i + 1], swapped[i + 2], swapped[i + 3]) = (px[i + 3], px[i + 1], px[i + 2], px[i]);
+		}
+		Span<byte> other = stackalloc byte[16];
+		Encode(px, dest, line: true, 0);
+		Encode(swapped, other, line: false, 1);
+		if (Error(px, other) < Error(px, dest))
+		{
+			other.CopyTo(dest);
+		}
+	}
+
+	private static int Error(ReadOnlySpan<byte> px, ReadOnlySpan<byte> block)
+	{
+		Span<byte> decoded = stackalloc byte[64];
+		Bc7.Decode(block, 4, 4, decoded);
+		int error = 0;
+		for (int i = 0; i < 64; i++)
+		{
+			error += (px[i] - decoded[i]) * (px[i] - decoded[i]);
+		}
+		return error;
+	}
+
+	/// <summary>Writes mode 6 (<paramref name="line"/>) or mode 5; rotation 1 tells the game red and alpha are swapped.</summary>
+	private static void Encode(ReadOnlySpan<byte> px, Span<byte> dest, bool line, int rotation)
+	{
 		(int lo, int hi) = Extremes(px);
 		Bits bits = default;
-		if (evenAlpha)
+		if (line)
 		{
 			int[] e0 = new int[4];
 			int[] e1 = new int[4];
@@ -336,7 +443,7 @@ public static class Recolor
 				}
 			}
 			bits.Put(32, 6);
-			bits.Put(0, 2);
+			bits.Put(rotation, 2);
 			for (int c = 0; c < 3; c++)
 			{
 				bits.Put(q0[c], 7);
@@ -513,6 +620,16 @@ public static class Recolor
 				newIndices |= index << (2 * i);
 			}
 			BitConverter.TryWriteBytes(b[4..], newIndices);
+		}
+	}
+
+	/// <summary>Sets the roughness (blue) of the low-detail fallback image of a surface texture.</summary>
+	private static void MatteBc3(byte[] blocks)
+	{
+		for (int at = 8; at < blocks.Length; at += 16)
+		{
+			blocks[at] = (byte)((blocks[at] & ~31) | (MatteLevel * 31 / 255));
+			blocks[at + 2] = (byte)((blocks[at + 2] & ~31) | (MatteLevel * 31 / 255));
 		}
 	}
 

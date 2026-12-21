@@ -40,7 +40,7 @@ Needs WebKitGTK 4.1 to draw its window. Most desktops have it. If OpenLock tells
 
 | Mod | What it does | Where it comes from |
 |---|---|---|
-| Hero color | Recolors every hero. Keep each model's detail (the default, about 160 MB on disk) or use one flat color. Glow can be none, soft or strong. | Built from your game files |
+| Hero color | Recolors every hero. Keep each model's shape and folds (the default, about 250 MB on disk) or use one flat color. Glow can be none, soft or strong, and covers the whole hero. | Built from your game files |
 | Soul orbs | Orbs in one color, or a separate color for enemy orbs | Built from your game files |
 | Health bars | Your colors for ally and enemy health bars | Built from your game files |
 | Hit sounds | 13 sounds for body shots and headshots, any pair (169 combos) | OpenLock's own synthesized sounds |
@@ -50,7 +50,7 @@ Needs WebKitGTK 4.1 to draw its window. Most desktops have it. If OpenLock tells
 | Vindicta scope | Clean scope without the black border | [Cleaner Vindicta Scope](https://gamebanana.com/mods/672151) by NickyNoo |
 | No screen shake | No camera shake from abilities and boss deaths | [NoCameraShake](https://gamebanana.com/mods/735742) by Null . |
 
-You can play any sound in the app before you apply it.
+Every sound has its own in-game volume: quiet, normal or loud. You can play any sound in the app before you apply it. The **Preview volume** slider only changes how loud OpenLock plays them, not the game.
 
 ## Is this safe? Will I get banned?
 
@@ -71,7 +71,7 @@ What I can't promise: whether Valve will ever punish mods. I couldn't find a rul
 - Windows: `C:\Program Files (x86)\Steam\steamapps\common\Deadlock`
 - Linux and Steam Deck: `~/.local/share/Steam/steamapps/common/Deadlock`. The Flatpak version of Steam keeps it under `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`. A Steam library on an SD card or another drive has its own `steamapps/common/Deadlock`.
 
-**My mods disappeared after a game update.** Steam resets `gameinfo.gi` on every update. Open OpenLock and press **Apply** again (the button may say **Fix & Apply**). Mods built from your game files say "Game updated: Apply to rebuild" and are rebuilt then.
+**My mods disappeared after a game update.** Steam resets `gameinfo.gi` on every update. Open OpenLock and press **Apply** again (the button may say **Fix & Apply**). Mods built from your game files say "Update ready: Apply to rebuild" and are rebuilt then.
 
 **OpenLock says WebKitGTK is missing (Linux).** Install it, then start OpenLock again:
 
@@ -105,7 +105,7 @@ Remove all leaves the one `Game citadel/addons` line in `gameinfo.gi`. It is har
 - Mods go into `Deadlock/game/citadel/addons` as `pak50_dir.vpk` to `pak99_dir.vpk`. Lower numbers win in Deadlock, so mods from other managers keep priority.
 - OpenLock adds the `Game citadel/addons` line to `gameinfo.gi` and keeps the backup mentioned above. Steam resets this file on every game update. OpenLock notices and switches it back on at the next Apply.
 - **Undo last change** puts back what was installed before the last Apply or Remove all. The last 12 changes are kept.
-- Generated mods are rebuilt from your own game files on Apply, so OpenLock ships nothing from Valve. After a game update their cards say "Game updated: Apply to rebuild".
+- Generated mods are rebuilt from your own game files on Apply, so OpenLock ships nothing from Valve. After a game update, or when a new OpenLock builds a mod better, their cards say "Update ready: Apply to rebuild".
 - GameBanana mods are downloaded straight from their authors' GameBanana pages when you apply them. OpenLock never re-hosts other people's work. Please like their mods there.
 - The 3D hero previews are made on your own PC from your own game files, the first time you look at a hero. Nothing from the game is included in OpenLock or sent anywhere.
 
@@ -113,7 +113,7 @@ Settings, download cache and undo history live in `%LOCALAPPDATA%\OpenLock` on W
 
 ### How the generated mods are made
 
-- **Hero color:** every hero material's color texture (`g_tColor`) is recolored. The default keeps each texture's own detail and only changes its color. The flat option replaces it with a 4x4 solid-color texture cloned from one of the game's own default textures. Glow turns on self-illumination on the hero materials. Materials that are see-through (hair cards, glass, feathers) are skipped, because a solid texture would turn them into rectangles.
+- **Hero color:** every hero material's color texture (`g_tColor`) is recolored. The default keeps each texture's own detail and only changes its color. The flat option replaces it with a 4x4 solid-color texture cloned from one of the game's own default textures. Shininess is evened out, so prints that only show as shiny patches (like the one on Calico's trousers) disappear while the folds stay. The game's own color corrections on those materials are reset, so the color you pick is the color you get. Glow turns on self-illumination on the hero materials. Materials that are see-through (hair cards, glass, feathers) are skipped, because a solid texture would turn them into rectangles.
 - **Soul orbs:** the same trick on the orb materials' color textures.
 - **Health bars:** the `TeamFriendColor` and `TeamEnemyColor` definitions in `panorama/styles/unit_status_v2.vcss_c`.
 - **Sounds:** the game's sound files for that event are swapped for 16-bit PCM audio that OpenLock synthesizes from math (`src/Synth.cs`), so there is no third-party audio to license.

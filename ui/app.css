@@ -904,7 +904,7 @@ select:hover { background: var(--paper-hi); }
 .sound-row {
   position: relative;
   display: grid;
-  grid-template-columns: 204px minmax(200px, 1fr) 224px 52px;
+  grid-template-columns: 204px minmax(180px, 1fr) 300px 52px;
   gap: 14px;
   align-items: center;
   padding: 10px 14px 10px 16px;
@@ -1019,6 +1019,10 @@ select:hover { background: var(--paper-hi); }
   min-width: 0;
   padding: 4px 6px;
   font-size: 12.5px;
+}
+
+.sound-ctl-row .vol-select {
+  flex: 0 0 82px;
 }
 
 .sound-switch-cell {
@@ -1389,7 +1393,7 @@ dialog h2 {
   .hex { font-size: 11px; min-width: 52px; }
   .swatch { width: 15px; height: 15px; }
   .sound-row {
-    grid-template-columns: 168px minmax(150px, 1fr) 196px 46px;
+    grid-template-columns: 168px minmax(130px, 1fr) 270px 46px;
     gap: 10px;
     padding: 8px 12px;
   }

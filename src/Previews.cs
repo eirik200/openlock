@@ -24,8 +24,14 @@ public static class Previews
 {
 	public sealed record Hero(string Id, string Name);
 
-	/// <summary>Tint: the materials the hero color recolors, each with its brightness scale for the detailed look (0 = solid color).</summary>
-	public sealed record HeroModel(string Url, Dictionary<string, double> Tint, bool Animated);
+	/// <summary>
+	/// Tint: the materials the hero color recolors, each with its brightness scale for the detailed look (0 = solid color).
+	/// Format: which export made it; a cached one with another number is made again.
+	/// </summary>
+	public sealed record HeroModel(string Url, Dictionary<string, double> Tint, bool Animated, int Format = 0);
+
+	// Raise when the export changes. 2: only the parts the game shows by default.
+	private const int ExportFormat = 2;
 
 	/// <summary>Served under app://localhost/previews/.</summary>
 	public const string UrlPrefix = "previews/";
@@ -76,7 +82,7 @@ public static class Previews
 			{
 				try
 				{
-					if (JsonSerializer.Deserialize<HeroModel>(File.ReadAllText(meta)) is HeroModel cached && cached.Tint != null)
+					if (JsonSerializer.Deserialize<HeroModel>(File.ReadAllText(meta)) is HeroModel cached && cached.Tint != null && cached.Format == ExportFormat)
 					{
 						return cached;
 					}
@@ -109,6 +115,7 @@ public static class Previews
 					exporter.AnimationFilter.Add(clip);
 				}
 				using Resource resource = loader.LoadFile(model + "_c") ?? throw new FileNotFoundException("Can't find " + model + " in the game files.");
+				exporter.MeshFilter.UnionWith(DefaultMeshes((Model)resource.DataBlock!));
 				exporter.Export(resource, glb, CancellationToken.None);
 				if (clip == null || Animations(glb) > 0)
 				{
@@ -125,7 +132,7 @@ public static class Previews
 			{
 				Shrink(png);
 			}
-			HeroModel result = new HeroModel(url, TintedMaterials(glb, pak, tinted), animated);
+			HeroModel result = new HeroModel(url, TintedMaterials(glb, pak, tinted), animated, ExportFormat);
 			// Last, and through a temp file: meta.json only exists once the rest of the folder is complete.
 			string metaTmp = meta + ".tmp";
 			File.WriteAllText(metaTmp, JsonSerializer.Serialize(result));
@@ -136,6 +143,25 @@ public static class Previews
 		{
 			Gate.Release();
 		}
+	}
+
+	/// <summary>
+	/// The meshes the game shows by default. Models also hold parts that only appear during an ability or in a menu
+	/// (Calico's shadow form, Viscous' ball, other faces), which would cover the hero. Empty means all of them.
+	/// </summary>
+	private static HashSet<string> DefaultMeshes(Model model)
+	{
+		KVObject data = model.Data;
+		if (!data.TryGetValue("m_refMeshGroupMasks", out KVObject? masks) || !masks.IsArray || !data.TryGetValue("m_nDefaultMeshGroupMask", out KVObject? shown))
+		{
+			return new HashSet<string>();
+		}
+		ulong defaults = (ulong)shown;
+		ulong[] groups = masks.Children.Select(m => (ulong)m.Value).ToArray();
+		return model.GetEmbeddedMeshesAndLoD().Select(m => (m.MeshIndex, m.Name))
+			.Concat(model.GetReferenceMeshNamesAndLoD().Select(m => (m.MeshIndex, Name: m.MeshName)))
+			.Where(m => m.MeshIndex >= groups.Length || (groups[m.MeshIndex] & defaults) != 0)
+			.Select(m => m.Name).ToHashSet();
 	}
 
 	/// <summary>Maps a served URL path ("previews/...") to its file, or null if it points anywhere else.</summary>

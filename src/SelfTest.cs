@@ -150,10 +150,13 @@ internal static class SelfTest
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		Formats.Rgba rgba = new Formats.Rgba(0, 229, byte.MaxValue);
 		Dictionary<string, byte[]> dictionary = Files(Mods.HeroColor(ctx, rgba, "off", detail: false));
-		Check(dictionary.Count > 300 && dictionary.Keys.All((string k) => k.EndsWith(".vtex_c")), $"flat hero color without glow: {dictionary.Count} textures, no materials, in {stopwatch.ElapsedMilliseconds} ms");
-		HeroGlow(ctx, rgba, dictionary.Count);
-		HeroDetail(ctx, rgba, dictionary);
-		KeyValuePair<string, byte[]> keyValuePair = dictionary.First();
+		Mods.HeroTargets targets = Mods.HeroColorTargets(ctx.Pak);
+		Check(dictionary.Count > 300 && targets.Materials.All(dictionary.ContainsKey) && !targets.Masks.Any((string m) => dictionary.ContainsKey(m + "_c")),
+			$"flat hero color without glow: {targets.Textures.Count} colors, {dictionary.Keys.Count((string k) => targets.Surfaces.Contains(k[..^2]))} surfaces, {targets.Materials.Count} materials, glow masks left alone, in {stopwatch.ElapsedMilliseconds} ms");
+		HeroSurfaces(ctx, targets, dictionary);
+		HeroGlow(ctx, rgba, targets);
+		HeroDetail(ctx, rgba, targets, dictionary);
+		KeyValuePair<string, byte[]> keyValuePair = dictionary.First((KeyValuePair<string, byte[]> f) => targets.Textures.Contains(f.Key[..^2]));
 		(byte, byte, byte) tuple = Pixel(keyValuePair.Value);
 		Check(Near(tuple, rgba), $"hero texture decodes to {tuple} (want {rgba.Hex}) - {keyValuePair.Key}");
 		Check(Near(Pixel(keyValuePair.Value, fallback: true), new Formats.Rgba((byte)(rgba.R & 0xF8), (byte)(rgba.G & 0xFC), (byte)(rgba.B & 0xF8))) || Near(Pixel(keyValuePair.Value, fallback: true), rgba), $"fallback decodes to {Pixel(keyValuePair.Value, fallback: true)}");
@@ -180,8 +183,8 @@ internal static class SelfTest
 		i = text.Length - Formats.StyleText(vcssC).Length;
 		Check(i > -10 && i < 10, "rest of stylesheet unchanged");
 		stopwatch.Restart();
-		Dictionary<string, byte[]> source = Files(Mods.Sounds(ctx, new Dictionary<string, string[]> { ["clink"] = new string[1] { "sounds/hit_indicators/damage_send_default_01.vsnd_c" } }));
-		short[] array2 = Synth.Get("clink").Render();
+		Dictionary<string, byte[]> source = Files(Mods.Sounds(ctx, ("clink", "normal", ["sounds/hit_indicators/damage_send_default_01.vsnd_c"])));
+		short[] array2 = Synth.Get("clink").Render(0.5);
 		using (Resource resource = Formats.Load(source.Single().Value, "s.vsnd_c"))
 		{
 			Sound sound = (Sound)resource.DataBlock;
@@ -190,6 +193,17 @@ internal static class SelfTest
 			Check(sound2.Length == 44 + array2.Length * 2 && Encoding.ASCII.GetString(sound2, 0, 4) == "RIFF", $"sound data reads back as {sound2.Length}-byte WAV");
 			Check(BitConverter.ToInt16(sound2, 244) == array2[100], "sound samples match");
 		}
+		static int Peak(byte[] vsndC)
+		{
+			using Resource resource = Formats.Load(vsndC, "s.vsnd_c");
+			byte[] wav = ((Sound)resource.DataBlock).GetSound();
+			return Enumerable.Range(0, (wav.Length - 44) / 2).Max((int n) => Math.Abs((int)BitConverter.ToInt16(wav, 44 + n * 2)));
+		}
+		int[] peaks = [.. new[] { "quiet", "normal", "loud" }.Select((string v) => Peak(Files(Mods.Sounds(ctx, ("pop", v, ["sounds/player/wall_jump_01.vsnd_c"]))).Single().Value))];
+		Check(Math.Abs(peaks[0] - 8192) < 3 && Math.Abs(peaks[1] - 16384) < 3 && peaks[2] == 32767, $"quiet, normal and loud double each time (peaks {string.Join(", ", peaks)})");
+		ModDef hits = Mods.Def("hit_sounds");
+		Dictionary<string, byte[]> same = Files(Mods.Build("hit_sounds", Mods.Normalize(hits, new Dictionary<string, string> { ["body"] = "tick", ["head"] = "tick", ["headVolume"] = "loud" }), ctx).GetAwaiter().GetResult());
+		Check(same.Count == 12 && Peak(same["sounds/hit_indicators/damage_send_default_01.vsnd_c"]) < 16400 && Peak(same["sounds/hit_indicators/damage_send_crit_01.vsnd_c"]) == 32767, "one sound for body and head still replaces both, each at its own volume");
 		foreach (ModDef item in Mods.Catalog.Where((ModDef d) => d.Source == "generated" && d.Options.Any((Option o) => o.Kind == "sound")))
 		{
 			byte[] result = Mods.Build(item.Id, Mods.Normalize(item, null), ctx).GetAwaiter().GetResult();
@@ -210,24 +224,45 @@ internal static class SelfTest
 		}
 	}
 
-	private static void HeroGlow(BuildContext ctx, Formats.Rgba rgba, int textures)
+	private static float[] Vector(Material mat, string name)
+	{
+		return mat.VectorParams.TryGetValue(name, out System.Numerics.Vector4 v) ? [v.X, v.Y, v.Z] : [];
+	}
+
+	private static void HeroGlow(BuildContext ctx, Formats.Rgba rgba, Mods.HeroTargets targets)
 	{
 		Dictionary<string, byte[]> files = Files(Mods.HeroColor(ctx, rgba, "strong", detail: false));
-		List<string> materials = files.Keys.Where((string k) => k.EndsWith(".vmat_c")).ToList();
-		Check(materials.Count > 100 && files.Count == textures + materials.Count, $"hero color with glow: {textures} textures + {materials.Count} materials");
 		int good = 0;
-		foreach (string m in materials)
+		int allLit = 0;
+		foreach (string m in targets.Materials)
 		{
 			using Resource resource = Formats.Load(files[m], m);
-			if (resource.DataBlock is Material mat && mat.IntParams.TryGetValue("F_SELF_ILLUM", out long on) && on == 1
+			if (resource.DataBlock is not Material mat)
+			{
+				continue;
+			}
+			if (mat.IntParams.TryGetValue("F_SELF_ILLUM", out long on) && on == 1
 				&& mat.FloatParams.TryGetValue("g_flSelfIllumScale1", out float scale) && Math.Abs(scale - Mods.GlowScale("strong")) < 0.001
+				&& Vector(mat, "g_vAlbedoContrastSaturationBrightness1").SequenceEqual([1f, 1f, 1f]) && Vector(mat, "g_vColorTint1").SequenceEqual([1f, 1f, 1f])
 				&& mat.TextureParams.ContainsKey("g_tColor"))
 			{
 				good++;
 			}
+			string mask = mat.TextureParams.GetValueOrDefault("g_tSelfIllumMask", "");
+			allLit += mask == targets.WhiteMask || targets.Masks.Contains(mask) ? 1 : 0;
 		}
-		Check(good == materials.Count, $"{good} of {materials.Count} glowing materials read back with self-illumination on at {Mods.GlowScale("strong")}");
-		string sample = materials.FirstOrDefault((string m) => m.Contains("abrams_coat")) ?? materials[0];
+		Check(good == targets.Materials.Count, $"{good} of {targets.Materials.Count} glowing materials read back with self-illumination on at {Mods.GlowScale("strong")} and neutral color settings");
+		byte[] white = ctx.Read(targets.WhiteMask + "_c");
+		using (Resource resource = Formats.Load(white, targets.WhiteMask))
+		{
+			Texture mask = (Texture)resource.DataBlock;
+			byte[] block = new byte[64];
+			BlockDecoder.Create(BlockFormat.BC4U).Decode(white.AsSpan((int)resource.FileSize, 8), 4, 4, block);
+			Check(mask.Format == VTexFormat.ATI1N && block[0] == 255, $"the game's default glow mask is all white ({targets.WhiteMask})");
+		}
+		Check(targets.Masks.Count > 100 && targets.Masks.All((string m) => files[m + "_c"].AsSpan().SequenceEqual(white)), $"all {targets.Masks.Count} hero glow masks replaced by it");
+		Check(allLit > targets.Materials.Count * 97 / 100, $"{allLit} of {targets.Materials.Count} hero materials can glow all over");
+		string sample = targets.Materials.First((string m) => m.Contains("abrams_coat"));
 		using Resource before = Formats.Load(ctx.Read(sample), sample);
 		using Resource after = Formats.Load(files[sample], sample);
 		Material a = (Material)before.DataBlock;
@@ -236,17 +271,73 @@ internal static class SelfTest
 			"the rest of " + Path.GetFileName(sample) + " is unchanged");
 	}
 
-	private static void HeroDetail(BuildContext ctx, Formats.Rgba rgba, Dictionary<string, byte[]> flat)
+	/// <summary>The shiny flower print on Calico's dress is the known case: gone from the roughness, folds kept on heroes that have them.</summary>
+	private static void HeroSurfaces(BuildContext ctx, Mods.HeroTargets targets, Dictionary<string, byte[]> files)
+	{
+		int rewritten = 0;
+		int stillShiny = 0;
+		long bytes = 0;
+		double worst = 0;
+		double total = 0;
+		int images = 0;
+		string worstName = "";
+		foreach (string path in targets.Surfaces)
+		{
+			byte[]? made = files.GetValueOrDefault(path + "_c");
+			if (made == null)
+			{
+				continue;
+			}
+			rewritten++;
+			bytes += made.Length;
+			byte[] original = ctx.Read(path + "_c");
+			using Resource before = Formats.Load(original, path);
+			using Resource after = Formats.Load(made, path);
+			Texture a = (Texture)before.DataBlock;
+			Texture b = (Texture)after.DataBlock;
+			byte[] p1 = DecodeMip(made, after, b, 0);
+			for (int i = 2; i < p1.Length; i += 4)
+			{
+				if (Math.Abs(p1[i] - Recolor.MatteLevel) > 6)
+				{
+					stillShiny++;
+					break;
+				}
+			}
+			if (b.Width < 8)
+			{
+				continue;
+			}
+			byte[] p0 = DecodeMip(original, before, a, a.NumMipLevels - b.NumMipLevels);
+			double error = 0;
+			for (int i = 0; i < p1.Length; i += 4)
+			{
+				error += Math.Abs(p1[i] - p0[i]) + Math.Abs(p1[i + 1] - p0[i + 1]);
+			}
+			error /= p1.Length / 4 * 2;
+			images++;
+			total += error;
+			if (error > worst)
+			{
+				(worst, worstName) = (error, Path.GetFileName(path));
+			}
+		}
+		Check(files.ContainsKey(targets.Surfaces.Single((string t) => t.Contains("nanov2_body_rough")) + "_c") && rewritten > 100 && stillShiny == 0,
+			$"{rewritten} of {targets.Surfaces.Count} hero surfaces made evenly matte ({bytes / 1000000} MB), Calico's dress among them, {stillShiny} still shiny");
+		Check(images > 100 && total / images < 1.5 && worst < 6, $"folds and creases kept: {total / images:F2} of 255 off on average over {images} images, worst {worst:F2} ({worstName})");
+	}
+
+	private static void HeroDetail(BuildContext ctx, Formats.Rgba rgba, Mods.HeroTargets targets, Dictionary<string, byte[]> flat)
 	{
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		byte[] vpk = Mods.HeroColor(ctx, rgba, "off", detail: true);
 		Dictionary<string, byte[]> files = Files(vpk);
-		int recolored = files.Count((KeyValuePair<string, byte[]> f) => f.Value.Length != flat[f.Key].Length);
+		int recolored = targets.Textures.Count((string t) => files[t + "_c"].Length != flat[t + "_c"].Length);
 		// The game also ships tiny one-color placeholders (a few KB); a solid color is already right for those.
-		int images = files.Keys.Count((string k) => ctx.Pak.FindEntry(k) is PackageEntry e && e.TotalLength > 8192);
+		int images = targets.Textures.Count((string t) => ctx.Pak.FindEntry(t + "_c") is PackageEntry e && e.TotalLength > 8192);
 		Check(files.Keys.OrderBy((string k) => k).SequenceEqual(flat.Keys.OrderBy((string k) => k)) && recolored > images * 98 / 100,
-			$"detailed hero color: {recolored} of {images} hero images recolored with detail (the other {files.Count - recolored} are one-color or missing and stay solid), {vpk.Length / 1000000} MB, in {stopwatch.ElapsedMilliseconds} ms");
-		string sample = files.Keys.First((string k) => k.Contains("abrams_coat"));
+			$"detailed hero color: {recolored} of {images} hero images recolored with detail (the other {targets.Textures.Count - recolored} are one-color or missing and stay solid), {vpk.Length / 1000000} MB, in {stopwatch.ElapsedMilliseconds} ms");
+		string sample = targets.Textures.First((string t) => t.Contains("abrams_coat")) + "_c";
 		byte[] original = ctx.Read(sample);
 		using Resource before = Formats.Load(original, sample);
 		using Resource after = Formats.Load(files[sample], sample);
@@ -320,6 +411,14 @@ internal static class SelfTest
 		Check(model.Animated, "Abrams has an idle pose");
 		Check(model.Tint.Count > 0 && model.Tint.Values.Count((double v) => v > 0) * 2 > model.Tint.Count, $"{model.Tint.Count} Abrams materials marked for the hero color, {model.Tint.Values.Count((double v) => v > 0)} with a detail scale");
 		Check(Previews.ServedFile(cacheDir, "previews/../state.json") == null, "preview files can't reach outside their folder");
+		// Calico's model also holds her shadow form, a dark second body the game only shows during an ability.
+		Previews.HeroModel calico = Previews.ExportHero(gameDir, cacheDir, "hero_nano");
+		string calicoGlb = Previews.ServedFile(cacheDir, calico.Url)!;
+		string calicoJson = Encoding.UTF8.GetString(File.ReadAllBytes(calicoGlb));
+		Check(calicoJson.Contains("nano_cat", StringComparison.Ordinal) && !calicoJson.Contains("shadow_form", StringComparison.Ordinal), "Calico's preview leaves out her hidden shadow form");
+		string calicoMeta = Path.Combine(Path.GetDirectoryName(calicoGlb)!, "meta.json");
+		File.WriteAllText(calicoMeta, System.Text.Json.JsonSerializer.Serialize(calico with { Format = 0 }));
+		Check(Previews.ExportHero(gameDir, cacheDir, "hero_nano").Format == calico.Format && calico.Format > 0, "a preview made by an older OpenLock is made again");
 	}
 
 	private static Dictionary<string, string> AddonHashes(string game)
