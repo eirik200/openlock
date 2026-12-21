@@ -23,6 +23,13 @@ let busyNow = false;
 let applying = false; // Apply is between its click and the end of its flow (plan, review dialog, run)
 let activeAudio = null;
 let playRaf = null;
+// Volume of the sound previews (the slider in the Sounds header), 0..1. Kept in localStorage like the theme.
+// The slider is squared into the gain, so its lower half stays usable.
+const VOLUME_KEY = 'openlock.volume';
+let previewVolume = (() => {
+  try { const v = parseFloat(localStorage.getItem(VOLUME_KEY)); return v >= 0 && v <= 1 ? v : 0.4; } catch { return 0.4; }
+})();
+const previewGain = () => previewVolume * previewVolume;
 
 // ------------------------------------------------------------------ bridge to the C# host
 
@@ -228,6 +235,7 @@ function play(id, canvas = null, modId = null) {
   const s = sounds[id];
   if (!s) return;
   const audio = new Audio('data:audio/wav;base64,' + s.wav);
+  audio.volume = previewGain();
   audio.play().catch(() => {});
   if (canvas && modId) {
     const wave = getWave(id);
@@ -763,6 +771,22 @@ function soundRow(def) {
       el('label', { class: 'switch' }, sw, el('span'))));
 }
 
+function volumeControl() {
+  const value = el('span', { class: 'volume-val' }, `${Math.round(previewVolume * 100)}%`);
+  const input = el('input', {
+    type: 'range', id: 'previewVolume', min: 0, max: 100, step: 1, value: Math.round(previewVolume * 100),
+    'aria-label': 'Preview volume',
+    oninput: () => {
+      previewVolume = input.value / 100;
+      value.textContent = `${input.value}%`;
+      if (activeAudio) activeAudio.audio.volume = previewGain();
+      try { localStorage.setItem(VOLUME_KEY, String(previewVolume)); } catch {}
+    },
+  });
+  return el('label', { class: 'volume', title: 'How loud the sounds play here. The game uses its own volume.' },
+    el('span', {}, 'Preview volume'), input, value);
+}
+
 function renderCards() {
   const links = [];
   const sections = GROUPS.map((g, gi) => {
@@ -776,7 +800,9 @@ function renderCards() {
       el('div', { class: 'group-title' },
         el('span', { class: 'group-num' }, `${secNum}.`),
         el('h2', {}, g)),
-      el('span', { class: 'group-meta' }, g === 'Visuals' ? 'GameBanana' : 'Local build'));
+      el('div', { class: 'group-tools' },
+        g === 'Sounds' ? volumeControl() : null,
+        el('span', { class: 'group-meta' }, g === 'Visuals' ? 'GameBanana' : 'Local build')));
 
     if (g === 'Sounds') {
       const table = el('div', { class: 'ledger-sounds' }, items.map((d) => soundRow(d)));

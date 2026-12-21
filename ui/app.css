@@ -441,6 +441,35 @@ h1 {
   color: var(--ink-muted);
 }
 
+.group-tools {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.volume input {
+  width: 120px;
+  margin: 0;
+  accent-color: var(--signal);
+  cursor: pointer;
+}
+
+.volume-val {
+  min-width: 4ch;
+  text-align: right;
+  color: var(--ink-2);
+}
+
 /* Colors = 3-col plates, Visuals = 2-col plates, Sounds = ledger rows */
 .grid-colors {
   display: grid;

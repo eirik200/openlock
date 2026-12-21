@@ -46,6 +46,22 @@
       'hero preview shows ' + ($('#hero-preview')?.selectedOptions[0]?.textContent || 'nothing') + (note && !note.hidden ? ' (note: ' + note.textContent + ')' : ''));
     check($('#hero-preview').options.length >= 20, `hero picker lists ${$('#hero-preview').options.length} heroes`);
 
+    // Sound previews play at the slider's volume (squared into the gain), and the slider keeps its value.
+    const vol = $('#previewVolume');
+    check(!!vol, 'the Sounds header has a preview volume slider');
+    const soundId = Object.keys(sounds)[0];
+    if (vol && soundId) {
+      vol.value = '20';
+      vol.dispatchEvent(new Event('input'));
+      const RealAudio = window.Audio;
+      let made = null;
+      window.Audio = function (src) { made = new RealAudio(src); return made; };
+      try { play(soundId); } finally { window.Audio = RealAudio; }
+      if (made) made.pause();
+      check(!!made && Math.abs(made.volume - 0.04) < 0.001, `a sound preview at 20% plays with gain ${made ? made.volume.toFixed(3) : 'none'}`);
+      check(localStorage.getItem('openlock.volume') === '0.2' && /20%/.test(vol.parentElement.textContent), 'the slider shows 20% and saves it');
+    }
+
     await flip('hero_color', true);
     await flip('hit_sounds', true);
     check(!$('#btnApply').disabled, 'Apply is enabled after switching two mods on');
