@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>OpenLock</RootNamespace>
 
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>OpenLock</Company>
     <Product>OpenLock</Product>
     <Description>Free, open-source mod picker for Deadlock</Description>

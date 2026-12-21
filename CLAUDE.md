@@ -97,7 +97,7 @@ cd tools && node build-three.mjs
 
 ## Known gaps
 
-- The detailed recolor and glow were seen working in the real game on 2026-12-21, in the version before the whole-body glow, neutral color settings and matte surfaces. Those three and the sound levels are only checked at file level so far.
+- The whole-body glow, neutral color settings, matte surfaces, health bar colors and wall jump sound were seen and heard working in the real game on 2026-12-21, on Linux. Installing mods into a real game on Windows has not been tried.
 - Not yet verified: the 3D hero preview on Windows. GitHub's build opens the window there, but has no Deadlock.
 - Nullable warnings come from the decompile (lost `?` annotations); harmless, clean up when touching a file.
 - Hardcoded game paths in `Mods.cs` and `Previews.cs` (sound file names, `unit_status_v2.vcss_c`, orb materials, `scripts/heroes.vdata_c`, the hero names file, idle clip names, `models/heroes` material paths) break when Valve renames them; the self-test catches that.
